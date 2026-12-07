@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { DownloadSimple, ShieldCheck, ShieldWarning, Certificate, Prohibit, Trash } from "@phosphor-icons/react";
+import { DownloadSimple, ShieldCheck, ShieldWarning, Certificate, Prohibit, Trash, PaperPlaneTilt } from "@phosphor-icons/react";
 import {
   obtenerSeguimientoDocumento,
   descargarDocumentoFirma,
@@ -15,6 +15,7 @@ import {
   ejecutarCambioSolicitudDocumento,
   cancelarDocumentoFirma,
   eliminarDocumentoFirma,
+  reenviarEnlaceFirma,
   ApiError,
   type DocumentoSeguimiento,
   type DocumentoCambioSolicitud,
@@ -68,6 +69,7 @@ export default function DocumentoDetallePage() {
   const [mostrarFormCambio, setMostrarFormCambio] = useState(false);
   const [cancelando, setCancelando] = useState(false);
   const [eliminando, setEliminando] = useState(false);
+  const [reenviando, setReenviando] = useState(false);
 
   useEffect(() => {
     cargar();
@@ -90,6 +92,21 @@ export default function DocumentoDetallePage() {
       cargar();
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "No se pudo completar la acción.");
+    }
+  }
+
+  async function onReenviar(firmanteId: string, nombre: string) {
+    if (!datos) return;
+    if (!window.confirm(`¿Reenviar el enlace de firma a ${nombre}? El enlace anterior dejará de funcionar.`)) return;
+    setReenviando(true);
+    try {
+      await reenviarEnlaceFirma(datos.documentoId, firmanteId);
+      toast.success(`Enlace reenviado a ${nombre}.`);
+      cargar();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "No se pudo reenviar el enlace.");
+    } finally {
+      setReenviando(false);
     }
   }
 
@@ -140,6 +157,16 @@ export default function DocumentoDetallePage() {
   const esAdminGeneral = sesion?.rol === "ADMIN_GENERAL";
   const puedeCancelar = esAdminGeneral && !ESTADOS_NO_CANCELABLES.includes(datos.estadoDocumento);
   const puedeEliminar = esAdminGeneral && ESTADOS_ELIMINABLES.includes(datos.estadoDocumento);
+  // La firma es secuencial: solo tiene sentido reenviarle a quien le toca. Un proceso ANULADO
+  // solo admite reenvío si venció el plazo (firmante EXPIRADO); el servidor lo confirma.
+  const enTurno = datos.firmantes.find((f) => f.estado !== "FIRMADO");
+  const firmanteReenviable =
+    esAdminGeneral &&
+    enTurno?.tipoFirmante === "PARTE" &&
+    ((datos.estadoDocumento === "EN_FIRMA_PARTES" && ["NOTIFICADO", "OTP_VERIFICADO"].includes(enTurno.estado)) ||
+      (datos.estadoDocumento === "ANULADO" && enTurno.estado === "EXPIRADO"))
+      ? enTurno.id
+      : null;
 
   return (
     <div>
@@ -210,6 +237,17 @@ export default function DocumentoDetallePage() {
                   {f.canalNotificacion ? ` · canal ${f.canalNotificacion === "EMAIL" ? "correo" : "WhatsApp"}` : ""}
                   {f.firmadoEn ? ` · firmado ${formatearFecha(f.firmadoEn)}` : ""}
                 </p>
+                {f.id === firmanteReenviable && (
+                  <AdminButton
+                    variant="secondary"
+                    className="mt-3"
+                    disabled={reenviando}
+                    onClick={() => onReenviar(f.id, f.nombreCapturado)}
+                  >
+                    <PaperPlaneTilt className="h-4 w-4" weight="bold" />
+                    {reenviando ? "Reenviando..." : "Reenviar enlace de firma"}
+                  </AdminButton>
+                )}
               </div>
             ))}
           </div>

@@ -12,6 +12,7 @@ import sie.siejuridicos.documento.dto.FirmaResumenDto;
 import sie.siejuridicos.documento.dto.GeolocalizacionRequest;
 import sie.siejuridicos.documento.events.OtpGeneradoEvent;
 
+import java.math.BigDecimal;
 import java.util.Locale;
 
 // Fachada del flujo PÚBLICO de firma (sin JWT, protegido solo por el token opaco del link
@@ -43,6 +44,8 @@ public class PublicSignatureService {
     // validación evita que el mismo error silencioso vuelva a pasar si algo cambia del lado
     // del cliente o alguien llama este endpoint directo.
     private static final int TAMANO_MAXIMO_HUELLA_DISPOSITIVO_CARACTERES = 64;
+
+    private static final BigDecimal PRECISION_MAXIMA_M = new BigDecimal("999999.99");
 
     private final SignerTokenService signerTokenService;
     private final OtpService otpService;
@@ -94,14 +97,18 @@ public class PublicSignatureService {
     // documento tal como quedó registrado al asignarlo. Al verificarse, dispara
     // automáticamente el envío del código OTP por el mismo canal del enlace -- el
     // firmante nunca "solicita" el OTP por su cuenta, solo llega después de este paso.
-    @Transactional
+    // noRollbackFor: sin esto la excepción que avisa del error deshacía también el contador de
+    // intentos fallidos, y el tope nunca llegaba a aplicarse.
+    @Transactional(noRollbackFor = IdentidadInvalidaException.class)
     public void verificarIdentidad(String token, String numeroDocumento, String ip, String userAgent) {
         DocumentoFirmante firmante = signerTokenService.resolver(token);
         if (firmante.agotoIntentosIdentidad(identidadIntentosMaximos)) {
             throw new IdentidadInvalidaException("Se agotaron los intentos para verificar tu identidad. "
-                    + "Pide a SIE Jurídicos que te reenvíe el enlace.");
+                    + "Comunícate con SIE Jurídicos para recibir un enlace nuevo.");
         }
-        if (numeroDocumento == null || !normalizar(numeroDocumento).equals(normalizar(firmante.getDocumentoIdentidadCapturado()))) {
+        // Un registro sin número nunca puede "coincidir" con una entrada sin letras ni dígitos.
+        String registrado = normalizar(firmante.getDocumentoIdentidadCapturado());
+        if (registrado.isEmpty() || !registrado.equals(normalizar(numeroDocumento))) {
             firmante.registrarIntentoIdentidadFallido();
             throw new IdentidadInvalidaException("El número de documento ingresado no coincide con el registrado para esta firma.");
         }
@@ -128,7 +135,7 @@ public class PublicSignatureService {
         eventPublisher.publishEvent(new OtpGeneradoEvent(firmante, codigoPlano));
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = OtpInvalidoException.class)
     public void verificarOtp(String token, String codigo) {
         DocumentoFirmante firmante = signerTokenService.resolver(token);
         if (firmante.getIdentidadVerificadaEn() == null) {
@@ -175,8 +182,21 @@ public class PublicSignatureService {
         if (request.rechazada() || request.lat() == null || request.lon() == null) {
             evidenceCaptureService.registrarGeolocalizacionRechazada(firmante);
         } else {
-            evidenceCaptureService.registrarGeolocalizacion(firmante, request.lat(), request.lon(), request.precisionM());
+            if (request.lat().abs().compareTo(BigDecimal.valueOf(90)) > 0
+                    || request.lon().abs().compareTo(BigDecimal.valueOf(180)) > 0) {
+                throw new EntidadInvalidaException("Las coordenadas recibidas no son válidas.");
+            }
+            evidenceCaptureService.registrarGeolocalizacion(firmante, request.lat(), request.lon(),
+                    acotarPrecision(request.precisionM()));
         }
+    }
+
+    // La columna es NUMERIC(8,2): una precisión absurda (ubicación por IP) no debe tumbar el paso.
+    private static BigDecimal acotarPrecision(BigDecimal precisionM) {
+        if (precisionM == null) {
+            return null;
+        }
+        return precisionM.max(BigDecimal.ZERO).min(PRECISION_MAXIMA_M);
     }
 
     @Transactional
@@ -247,7 +267,10 @@ public class PublicSignatureService {
         }
         documentoTimelineService.registrar(documento, DocumentoEvento.TIPO_DOCUMENTO_FINAL_DESCARGADO,
                 DocumentoEvento.ACTOR_PARTE, null, firmante, "Documento final descargado por el firmante.", ip, userAgent);
-        return new DocumentDownload(envelopeEncryptionService.leerContenido(documento), documento.getNombre(), "application/pdf");
+        // Con extensión: sin ella, muchos celulares no saben abrir el archivo descargado.
+        String archivo = documento.getNombre().toLowerCase().endsWith(".pdf")
+                ? documento.getNombre() : documento.getNombre() + ".pdf";
+        return new DocumentDownload(envelopeEncryptionService.leerContenido(documento), archivo, "application/pdf");
     }
 
     // El documento tal como va a quedar firmado, para que la parte lo LEA antes de

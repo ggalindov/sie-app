@@ -78,7 +78,8 @@ public class OtpService {
         return codigoPlano;
     }
 
-    @Transactional
+    // noRollbackFor: el intento fallido tiene que quedar contado aunque se lance la excepción.
+    @Transactional(noRollbackFor = OtpInvalidoException.class)
     public void verificar(DocumentoFirmante firmante, String codigoIngresado) {
         DocumentoOtp otp = documentoOtpRepository.findFirstByFirmanteIdOrderByCreadoEnDesc(firmante.getId())
                 .orElseThrow(() -> new OtpInvalidoException("Aún no se ha solicitado un código para este documento."));

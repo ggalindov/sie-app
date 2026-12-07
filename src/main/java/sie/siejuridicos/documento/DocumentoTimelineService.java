@@ -30,6 +30,10 @@ public class DocumentoTimelineService {
     @Transactional(propagation = Propagation.MANDATORY)
     public DocumentoEvento registrar(DocumentoFirma documento, String tipoEvento, String actorTipo, UsuarioInterno staff,
                                       DocumentoFirmante firmante, String descripcion, String ip, String userAgent) {
+        // Recortar ANTES de calcular el hash, para que lo encadenado sea exactamente lo guardado.
+        // Sin esto, un motivo de rechazo largo o un user-agent extenso reventaba la operación entera.
+        descripcion = recortar(descripcion, 500);
+        userAgent = recortar(userAgent, 255);
         List<DocumentoEvento> ultimo = documentoEventoRepository.buscarUltimoEncadenado(documento.getId(), PageRequest.of(0, 1));
         long secuencia = ultimo.isEmpty() ? 1L : ultimo.get(0).getSecuencia() + 1;
         String hashAnterior = ultimo.isEmpty() ? HashChainCalculator.GENESIS : ultimo.get(0).getHashEvento();
@@ -49,6 +53,10 @@ public class DocumentoTimelineService {
         DocumentoEvento evento = new DocumentoEvento(documento, tipoEvento, actorTipo, staff, firmante, descripcion,
                 ip, userAgent, hashDocumentoEnEvento, secuencia, hashAnterior, hashEvento, ocurridoEn);
         return documentoEventoRepository.save(evento);
+    }
+
+    private static String recortar(String valor, int maximo) {
+        return valor != null && valor.length() > maximo ? valor.substring(0, maximo) : valor;
     }
 
     @Transactional(propagation = Propagation.MANDATORY)

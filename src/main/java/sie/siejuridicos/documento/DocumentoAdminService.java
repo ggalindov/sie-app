@@ -159,6 +159,11 @@ public class DocumentoAdminService {
                         throw new EntidadInvalidaException(cliente.getNombre()
                                 + " necesita un correo registrado para poder recibir el documento final firmado.");
                     }
+                    // Sin número registrado la parte no puede pasar la verificación de identidad.
+                    if (cliente.getCedulaNit() == null || cliente.getCedulaNit().isBlank()) {
+                        throw new EntidadInvalidaException(cliente.getNombre()
+                                + " necesita cédula o NIT registrado para poder firmar.");
+                    }
                     return new DocumentoFirmaService.ParteAFirmar(cliente, canal);
                 })
                 .toList();

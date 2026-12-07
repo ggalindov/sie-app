@@ -1026,8 +1026,12 @@ public class EmailService {
                 partes y sellado electrónicamente.</p>
                 %s
                 """.formatted(escaparHtml(nombreParte), escaparHtml(nombreDocumento), firmaCierre());
-        boolean exito = enviarHtmlConAdjunto(correo, "Documento firmado: " + nombreDocumento + " - " + nombreFirma,
-                cuerpo, nombreDocumento + ".pdf", pdfFinal);
+        // Es el único envío automático del documento final: ante un fallo pasajero del SMTP se reintenta.
+        String asunto = "Documento firmado: " + nombreDocumento + " - " + nombreFirma;
+        boolean exito = enviarHtmlConAdjunto(correo, asunto, cuerpo, nombreDocumento + ".pdf", pdfFinal);
+        for (int intento = 1; !exito && intento < 3 && esperarAntesDeReintentar(intento); intento++) {
+            exito = enviarHtmlConAdjunto(correo, asunto, cuerpo, nombreDocumento + ".pdf", pdfFinal);
+        }
         registroEnvioService.registrar(CanalEnvio.EMAIL, TipoEnvio.DOCUMENTO_FIRMADO_FINAL,
                 nombreParte, correo, nombreDocumento, exito);
         return exito;
@@ -1479,6 +1483,16 @@ public class EmailService {
     // MULTIPART_MODE_MIXED_RELATED que enviarHtml ya usa, que admite adjuntos sin cambiar de
     // modo -- "mixed" es justamente el nivel que agrupa el adjunto junto al cuerpo
     // "related" (HTML + imágenes inline).
+    private static boolean esperarAntesDeReintentar(int intento) {
+        try {
+            Thread.sleep(2_000L * intento);
+            return true;
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+    }
+
     private boolean enviarHtmlConAdjunto(String destinatario, String asunto, String cuerpoHtml,
                                           String nombreAdjunto, byte[] datosAdjunto) {
         if (bloqueoTotalClientes) {

@@ -3656,6 +3656,10 @@ export function listarDocumentosFirma(estado?: EstadoDocumentoFirma): Promise<Do
 
 
 
+export function reenviarEnlaceFirma(documentoId: string, firmanteId: string): Promise<void> {
+  return pedido<void>(`/api/admin/documentos/${documentoId}/firmantes/${firmanteId}/reenviar`, { method: "POST" });
+}
+
 export function obtenerSeguimientoDocumento(id: string): Promise<DocumentoSeguimiento> {
 
   return pedido<DocumentoSeguimiento>(`/api/admin/documentos/${id}`);

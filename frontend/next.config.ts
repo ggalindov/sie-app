@@ -56,13 +56,28 @@ const securityHeaders = [
   // cabecera clásica.
   { key: "X-Frame-Options", value: "DENY" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-  // Ningún permiso de navegador que el sitio realmente use (no hay cámara,
-  // micrófono, geolocalización ni pago embebido en ninguna página).
+  // Negados en todo el sitio salvo en la firma electrónica (ver cabecerasFirma abajo).
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=()" },
   // Solo tiene efecto real bajo HTTPS (el navegador la ignora en HTTP, como
   // en desarrollo local); se deja puesta para cuando el sitio se despliegue
   // con TLS real.
   { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
+];
+
+// La firma electrónica (/firmar/**) sí necesita cámara y ubicación. Con la política global
+// (camera=(), geolocation=()) el navegador rechazaba ambas SIN mostrar el aviso de permiso.
+// Se abren solo para esa ruta y solo para el propio origen. También se permite allí el modelo
+// de verificación facial (WebAssembly desde jsDelivr y el modelo desde Google), que el CSP
+// general bloqueaba.
+const cspFirma = csp
+  .replace("script-src 'self'", "script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net")
+  .replace("connect-src 'self'", "connect-src 'self' https://cdn.jsdelivr.net https://storage.googleapis.com");
+
+const cabecerasFirma = [
+  { key: "Content-Security-Policy", value: cspFirma },
+  { key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=(self), payment=()" },
+  // El token del enlace es la credencial: no debe viajar a otros sitios en el Referer.
+  { key: "Referrer-Policy", value: "no-referrer" },
 ];
 
 const nextConfig: NextConfig = {
@@ -95,6 +110,11 @@ const nextConfig: NextConfig = {
       {
         source: "/:path*",
         headers: securityHeaders,
+      },
+      // Va DESPUÉS de la regla general: ante la misma cabecera gana la última que coincide.
+      {
+        source: "/firmar/:path*",
+        headers: cabecerasFirma,
       },
       // Los assets estáticos de marca (videos de fondo, logo, fotos del equipo, logos de
       // confianza) nunca cambian de contenido bajo el mismo nombre de archivo -- si algún

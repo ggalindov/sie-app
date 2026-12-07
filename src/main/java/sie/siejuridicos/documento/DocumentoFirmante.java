@@ -242,6 +242,9 @@ public class DocumentoFirmante {
     @Column(name = "ultimo_recordatorio_en")
     private LocalDateTime ultimoRecordatorioEn;
 
+    @Column(name = "reenviado_en")
+    private LocalDateTime reenviadoEn;
+
     protected DocumentoFirmante() {
     }
 
@@ -280,6 +283,14 @@ public class DocumentoFirmante {
         this.enlaceEmitidoEn = emitidoEn;
         this.recordatoriosEnviados = 0;
         this.ultimoRecordatorioEn = null;
+    }
+
+    public LocalDateTime getReenviadoEn() {
+        return reenviadoEn;
+    }
+
+    public void registrarReenvio(LocalDateTime momento) {
+        this.reenviadoEn = momento;
     }
 
     public void registrarRecordatorio(LocalDateTime enviadoEn) {
@@ -406,7 +417,9 @@ public class DocumentoFirmante {
     public void registrarCapturaTecnica(String ip, String userAgent) {
         if (this.ipCaptura == null) {
             this.ipCaptura = ip;
-            this.userAgentCaptura = userAgent;
+            // VARCHAR(255): los navegadores dentro de otras apps superan ese largo y tumbaban el paso.
+            this.userAgentCaptura = userAgent != null && userAgent.length() > 255
+                    ? userAgent.substring(0, 255) : userAgent;
         }
     }
 
@@ -627,6 +640,10 @@ public class DocumentoFirmante {
 
     public void registrarIntentoIdentidadFallido() {
         this.intentosIdentidad++;
+    }
+
+    public void reiniciarIntentosIdentidad() {
+        this.intentosIdentidad = 0;
     }
 
     public void registrarIdentidadVerificada() {

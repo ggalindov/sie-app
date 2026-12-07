@@ -125,7 +125,7 @@ class DocumentoFirmaServiceRechazoTest {
         when(documentoFirmanteRepository.findByDocumentoIdOrderByOrdenAsc(documento.getId()))
                 .thenReturn(List.of(firmado, rechazado));
         DocumentoFirmaRepository documentoFirmaRepository = org.mockito.Mockito.mock(DocumentoFirmaRepository.class);
-        when(documentoFirmaRepository.findById(documento.getId())).thenReturn(Optional.of(documento));
+        when(documentoFirmaRepository.bloquearPorId(documento.getId())).thenReturn(Optional.of(documento));
 
         new DocumentoSellaInfoService(documentoFirmaRepository, documentoFirmanteRepository, documentoTimelineService,
                 null, null, null, null, null, null, eventPublisher, null, "https://siejuridicos.com")

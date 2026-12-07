@@ -5,6 +5,7 @@ import { Camera, ArrowClockwise, WarningCircle } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { evaluarRecuadroDocumento } from "@/lib/firma/calidad-documento";
 import { cargarFaceLandmarker, evaluarCuadroRostro, DetectorParpadeo } from "@/lib/firma/deteccion-rostro";
+import { plataforma, esNavegadorEmbebido } from "@/lib/firma/navegador";
 
 // Captura una foto desde la cámara del dispositivo (verificación humana / documento de
 // identidad) sin depender de <input type="file" capture>, que en algunos navegadores de
@@ -28,7 +29,8 @@ export function CameraCapture({
   // frontal/selfie) para la verificación humana.
   facingMode = "environment",
 }: {
-  onCapturar: (foto: Blob) => void;
+  // null cuando se descarta la foto para repetirla: así nunca se envía la anterior.
+  onCapturar: (foto: Blob | null) => void;
   etiqueta: string;
   facingMode?: "user" | "environment";
 }) {
@@ -42,7 +44,9 @@ export function CameraCapture({
 
   const [activa, setActiva] = useState(false);
   const [vistaPrevia, setVistaPrevia] = useState<string | null>(null);
-  const [errorCamara, setErrorCamara] = useState(false);
+  const [errorCamara, setErrorCamara] = useState<string | null>(null);
+  const [capturaManual, setCapturaManual] = useState(false);
+  const montadoRef = useRef(true);
   const [listoParaCapturar, setListoParaCapturar] = useState(false);
   const [mensajeGuia, setMensajeGuia] = useState("Preparando verificación...");
   const [modeloDisponible, setModeloDisponible] = useState<"cargando" | "listo" | "no_disponible">(
@@ -50,9 +54,22 @@ export function CameraCapture({
   );
 
   useEffect(() => {
-    return () => detener();
+    montadoRef.current = true;
+    return () => {
+      montadoRef.current = false;
+      detener();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Si la verificación automática no aprueba en un tiempo razonable (mala luz, gafas, cámara
+  // modesta) se permite tomar la foto igual: nadie debe quedarse sin poder firmar.
+  useEffect(() => {
+    setCapturaManual(false);
+    if (!activa) return;
+    const limite = window.setTimeout(() => setCapturaManual(true), 15_000);
+    return () => window.clearTimeout(limite);
+  }, [activa]);
 
   useEffect(() => {
     if (activa && streamRef.current && videoRef.current) {
@@ -99,14 +116,25 @@ export function CameraCapture({
   }, []);
 
   async function iniciar() {
+    setErrorCamara(null);
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setErrorCamara("Este navegador no permite usar la cámara. Abre el enlace en Chrome o Safari.");
+      return;
+    }
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode }, audio: false });
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: facingMode }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+        audio: false,
+      });
+      if (!montadoRef.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
       streamRef.current = stream;
       setActiva(true);
-      setErrorCamara(false);
-    } catch {
-      setErrorCamara(true);
-      toast.error("No se pudo acceder a la cámara. Revisa los permisos del navegador.");
+    } catch (error) {
+      setErrorCamara(mensajeDeError(error));
+      toast.error("No se pudo abrir la cámara.");
     }
   }
 
@@ -127,10 +155,13 @@ export function CameraCapture({
     }
 
     let ultimaEjecucion = 0;
-    const INTERVALO_MS = 200;
+    let cancelado = false;
+    // El parpadeo dura una fracción de segundo: en la selfie se analiza con más frecuencia.
+    const INTERVALO_MS = esDocumento ? 200 : 90;
     const UMBRAL_APROBACIONES_SEGUIDAS = 2;
 
     async function cuadro(timestamp: number) {
+      if (cancelado) return;
       const video = videoRef.current;
       if (!video || !video.videoWidth) {
         rafRef.current = requestAnimationFrame(cuadro);
@@ -147,7 +178,7 @@ export function CameraCapture({
       } else {
         await evaluarCuadroSelfieEnVivo(video, timestamp);
       }
-      rafRef.current = requestAnimationFrame(cuadro);
+      if (!cancelado) rafRef.current = requestAnimationFrame(cuadro);
     }
 
     function evaluarCuadroDocumentoEnVivo(video: HTMLVideoElement, canvasRef: typeof analisisRef) {
@@ -249,13 +280,14 @@ export function CameraCapture({
 
     rafRef.current = requestAnimationFrame(cuadro);
     return () => {
+      cancelado = true;
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
     };
   }, [activa, esDocumento, modeloDisponible]);
 
   function capturar() {
     const video = videoRef.current;
-    if (!video) return;
+    if (!video || !video.videoWidth) return;
     const canvas = document.createElement("canvas");
 
     if (esDocumento) {
@@ -289,7 +321,9 @@ export function CameraCapture({
   }
 
   function repetir() {
+    if (vistaPrevia) URL.revokeObjectURL(vistaPrevia);
     setVistaPrevia(null);
+    onCapturar(null);
     iniciar();
   }
 
@@ -311,11 +345,12 @@ export function CameraCapture({
         <Camera className="h-6 w-6 text-ink-soft" weight="light" />
         <p className="max-w-xs text-sm text-ink-soft">{etiqueta}</p>
         <button type="button" onClick={iniciar} className="rounded-lg bg-ink px-4 py-2 text-sm font-medium text-paper">
-          Activar cámara
+          {errorCamara ? "Reintentar cámara" : "Activar cámara"}
         </button>
         {errorCamara && (
-          <p className="max-w-xs text-xs text-red-700">
-            Si tu navegador sigue sin pedir permiso, revisa la configuración de cámara del sitio.
+          <p role="alert" className="max-w-xs px-3 text-xs text-red-700">
+            {errorCamara}
+            {esNavegadorEmbebido() && " Si abriste el enlace dentro de otra aplicación, ábrelo en Chrome o Safari."}
           </p>
         )}
       </div>
@@ -325,7 +360,13 @@ export function CameraCapture({
   return (
     <div>
       <div className="relative overflow-hidden rounded-xl border border-line bg-black">
-        <video ref={videoRef} className={`w-full ${facingMode === "user" ? "-scale-x-100" : ""}`} muted playsInline />
+        <video
+          ref={videoRef}
+          className={`w-full ${facingMode === "user" ? "-scale-x-100" : ""}`}
+          autoPlay
+          muted
+          playsInline
+        />
         {esDocumento ? (
           <div
             aria-hidden
@@ -348,12 +389,12 @@ export function CameraCapture({
           />
         )}
         <p className="pointer-events-none absolute inset-x-0 bottom-3 px-3 text-center text-xs font-medium text-white drop-shadow">
-          {mensajeGuia}
+          {capturaManual && !listoParaCapturar ? "Si se ve bien y nítido, puedes tomar la foto." : mensajeGuia}
         </p>
         <button
           type="button"
           onClick={capturar}
-          disabled={!listoParaCapturar}
+          disabled={!listoParaCapturar && !capturaManual}
           className="absolute bottom-12 left-1/2 flex h-14 w-14 -translate-x-1/2 items-center justify-center rounded-full bg-white shadow-lg transition-opacity disabled:opacity-40"
           aria-label="Tomar foto"
         >
@@ -369,4 +410,20 @@ export function CameraCapture({
       )}
     </div>
   );
+}
+
+function mensajeDeError(error: unknown): string {
+  const nombre = error instanceof DOMException ? error.name : "";
+  if (nombre === "NotAllowedError" || nombre === "SecurityError") {
+    return plataforma() === "ios"
+      ? "La cámara está bloqueada. En Safari toca «aA», entra a «Configuración del sitio web», permite la Cámara y reintenta."
+      : "La cámara está bloqueada. Toca el candado junto a la dirección, entra a «Permisos», permite la Cámara y reintenta.";
+  }
+  if (nombre === "NotReadableError") {
+    return "Otra aplicación está usando la cámara. Ciérrala y reintenta.";
+  }
+  if (nombre === "NotFoundError") {
+    return "No encontramos una cámara en este dispositivo.";
+  }
+  return "No se pudo abrir la cámara. Reintenta o abre el enlace en Chrome o Safari.";
 }

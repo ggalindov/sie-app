@@ -12,15 +12,34 @@ export function VisorDocumentoFirma({ token }: { token: string }) {
   const [totalPaginas, setTotalPaginas] = useState<number | null>(null);
   const [pagina, setPagina] = useState(1);
   const [error, setError] = useState(false);
+  const [paginaFallida, setPaginaFallida] = useState(false);
+  const [intento, setIntento] = useState(0);
 
   useEffect(() => {
+    setError(false);
     contarPaginasDocumento(token)
       .then(setTotalPaginas)
       .catch(() => setError(true));
-  }, [token]);
+  }, [token, intento]);
+
+  useEffect(() => {
+    setPaginaFallida(false);
+  }, [pagina]);
+
+  function reintentar() {
+    setPaginaFallida(false);
+    setIntento((n) => n + 1);
+  }
 
   if (error) {
-    return <p className="text-sm text-red-700">No se pudo cargar la vista previa del documento.</p>;
+    return (
+      <p className="text-sm text-red-700">
+        No se pudo cargar la vista previa del documento.{" "}
+        <button type="button" onClick={reintentar} className="font-semibold underline">
+          Reintentar
+        </button>
+      </p>
+    );
   }
   if (totalPaginas === null) {
     return <p className="text-sm text-ink-soft">Cargando documento...</p>;
@@ -30,7 +49,22 @@ export function VisorDocumentoFirma({ token }: { token: string }) {
     <div>
       <div className="overflow-hidden rounded-xl border border-line bg-ink/[0.02]">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={urlPaginaDocumento(token, pagina)} alt={`Página ${pagina} del documento`} className="w-full" />
+        {paginaFallida ? (
+          <p className="px-3 py-10 text-center text-sm text-red-700">
+            No se pudo cargar esta página.{" "}
+            <button type="button" onClick={reintentar} className="font-semibold underline">
+              Reintentar
+            </button>
+          </p>
+        ) : (
+          <img
+            key={`${pagina}-${intento}`}
+            src={urlPaginaDocumento(token, pagina)}
+            alt={`Página ${pagina} del documento`}
+            className="w-full"
+            onError={() => setPaginaFallida(true)}
+          />
+        )}
       </div>
       <div className="mt-3 flex items-center justify-between">
         <button

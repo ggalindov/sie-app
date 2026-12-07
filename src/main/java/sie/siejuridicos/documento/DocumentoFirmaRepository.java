@@ -1,6 +1,8 @@
 package sie.siejuridicos.documento;
 
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -17,6 +19,11 @@ public interface DocumentoFirmaRepository extends JpaRepository<DocumentoFirma, 
     List<DocumentoFirma> findByEstadoDocumento(String estadoDocumento);
 
     Optional<DocumentoFirma> findByCodigoVerificacion(String codigoVerificacion);
+
+    // Ver DocumentoSellaInfoService: serializa dos intentos de sellado del mismo documento.
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT d FROM DocumentoFirma d WHERE d.id = :id")
+    Optional<DocumentoFirma> bloquearPorId(@Param("id") UUID id);
 
     // Verificación pública subiendo un PDF: busca si sus bytes exactos coinciden con la
     // versión VIGENTE de algún documento (ver VerificacionPublicaService).

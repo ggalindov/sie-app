@@ -29,6 +29,9 @@ public class DocumentoSellaInfoService {
 
     private static final Logger log = LoggerFactory.getLogger(DocumentoSellaInfoService.class);
 
+    private static final List<String> ESTADOS_POR_SELLAR = List.of(DocumentoFirma.ESTADO_DOC_FIRMADO_STAFF,
+            DocumentoFirma.ESTADO_DOC_NOTIFICADO, DocumentoFirma.ESTADO_DOC_EN_FIRMA_PARTES);
+
     private final DocumentoFirmaRepository documentoFirmaRepository;
     private final DocumentoFirmanteRepository documentoFirmanteRepository;
     private final DocumentoTimelineService documentoTimelineService;
@@ -98,8 +101,10 @@ public class DocumentoSellaInfoService {
     // mismo garantiza que quede gestionada por ESTA sesion durante todo el metodo.
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void intentarSellarYRemitir(UUID documentoId) {
-        DocumentoFirma documento = documentoFirmaRepository.findById(documentoId).orElse(null);
-        if (documento == null) {
+        // Con bloqueo de fila y revisando el estado: la firma y el reintento programado pueden
+        // coincidir, y un documento ya sellado (o anulado) no debe volver a sellarse ni reenviarse.
+        DocumentoFirma documento = documentoFirmaRepository.bloquearPorId(documentoId).orElse(null);
+        if (documento == null || !ESTADOS_POR_SELLAR.contains(documento.getEstadoDocumento())) {
             return;
         }
         List<DocumentoFirmante> firmantes = documentoFirmanteRepository.findByDocumentoIdOrderByOrdenAsc(documento.getId());
@@ -131,6 +136,14 @@ public class DocumentoSellaInfoService {
         // ApplicationSignatureVerifier.verificar() falla SIEMPRE -- marcando como ALTERADO
         // (con alerta a gerencia) cualquier documento legítimo en cuanto alguien lo verifica.
         firmarConLlaveDeAplicacion(documento);
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void registrarFalloSellado(UUID documentoId, String causa) {
+        documentoFirmaRepository.findById(documentoId).ifPresent(documento ->
+                documentoTimelineService.registrarSistema(documento, DocumentoEvento.TIPO_SELLADO_FALLIDO,
+                        "No fue posible sellar el documento tras completar las firmas. Las firmas quedan a salvo y "
+                                + "el sistema reintentará automáticamente. Causa: " + causa));
     }
 
     private void sellar(DocumentoFirma documento, List<DocumentoFirmante> firmantes) {

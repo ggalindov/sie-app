@@ -43,6 +43,7 @@ export type FirmaResumen = {
   identidadRegistrada: boolean;
   verificacionHumanaRegistrada: boolean;
   firmado: boolean;
+  documentoFinalDisponible: boolean;
   advertenciaSuplantacionIdentidadAceptada: boolean;
   advertenciaSuplantacionVerificacionAceptada: boolean;
 };
@@ -175,6 +176,10 @@ export function urlPaginaDocumento(token: string, numero: number): string {
 // usa como href directo de un <a target="_blank"> en vez de fetch+blob+click sintético:
 // ese patrón es poco confiable en iOS Safari (el blob: URL creado de forma asíncrona tras
 // un await pierde el "user activation" del clic y Safari puede bloquearlo en silencio).
+export function urlDocumentoFinalFirma(token: string): string {
+  return `${API_URL}/api/v1/firmas/${token}/documento-final`;
+}
+
 export function urlCertificadoEvidenciaFirma(token: string): string {
   return `${API_URL}/api/v1/firmas/${token}/certificado-evidencia`;
 }

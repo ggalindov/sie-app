@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useParams } from "next/navigation";
 import Image from "next/image";
 import { toast } from "sonner";
@@ -26,12 +26,14 @@ import {
   aceptarAdvertenciaSuplantacionVerificacionFirma,
   firmarDocumento,
   urlCertificadoEvidenciaFirma,
+  urlDocumentoFinalFirma,
   ApiError,
   type FirmaResumen,
 } from "@/lib/firma-publica-api";
 import { SignatureCanvas, type PuntoTrazo } from "@/components/firma/signature-canvas";
 import { CameraCapture } from "@/components/firma/camera-capture";
 import { VisorDocumentoFirma } from "@/components/firma/visor-documento";
+import { PasoUbicacion, type Coordenadas } from "@/components/firma/paso-ubicacion";
 
 type Paso =
   | "cargando"
@@ -121,7 +123,7 @@ export default function FirmarPage() {
   const [numeroDocumento, setNumeroDocumento] = useState("");
   const [codigoOtp, setCodigoOtp] = useState("");
   const [consentimientoMarcado, setConsentimientoMarcado] = useState(false);
-  const [errorGeolocalizacion, setErrorGeolocalizacion] = useState<string | null>(null);
+  const [errorCarga, setErrorCarga] = useState<string | null>(null);
   const [fotoIdentidad, setFotoIdentidad] = useState<Blob | null>(null);
   const [fotoHumana, setFotoHumana] = useState<Blob | null>(null);
   const [advertenciaIdentidadMarcada, setAdvertenciaIdentidadMarcada] = useState(false);
@@ -135,7 +137,7 @@ export default function FirmarPage() {
 
   const huella = useMemo(() => huellaDeDispositivo(), []);
 
-  useEffect(() => {
+  const cargarResumen = useCallback(() => {
     obtenerResumenFirma(token)
       .then((r) => {
         setResumen(r);
@@ -143,9 +145,17 @@ export default function FirmarPage() {
         const yaTermino = pasoCalculado === "completado" || pasoCalculado === "rechazado";
         setPaso(!yaTermino && !esDispositivoMovil() ? "solo_celular" : pasoCalculado);
       })
-      .catch(() => setPaso("error"));
+      .catch((err) => {
+        // Un corte de red no es un enlace inválido: se distingue para poder reintentar.
+        setErrorCarga(err instanceof ApiError && err.status < 500 && err.status !== 429 ? err.message : null);
+        setPaso("error");
+      });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
+
+  useEffect(() => {
+    cargarResumen();
+  }, [cargarResumen]);
 
   function pasoDesdeResumen(r: FirmaResumen): Paso {
     if (r.firmado) return "completado";
@@ -172,8 +182,8 @@ export default function FirmarPage() {
     try {
       const r = await verificarIdentidadFirma(token, numeroDocumento.trim());
       setResumen(r);
-      setPaso("otp");
-      toast.success("Te enviamos un código de verificación.");
+      setPaso(pasoDesdeResumen(r));
+      toast.success("Te enviamos un código a tu correo.");
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "No se pudo verificar tu identidad.");
     } finally {
@@ -199,7 +209,8 @@ export default function FirmarPage() {
     try {
       const r = await verificarOtpFirma(token, codigoOtp.trim());
       setResumen(r);
-      setPaso("documento");
+      // Quien vuelve con un enlace nuevo retoma donde iba, sin repetir lo ya hecho.
+      setPaso(pasoDesdeResumen(r));
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Código incorrecto o vencido.");
     } finally {
@@ -216,7 +227,7 @@ export default function FirmarPage() {
     try {
       const r = await registrarConsentimientoFirma(token, TEXTO_CONSENTIMIENTO, true);
       setResumen(r);
-      setPaso("geolocalizacion");
+      setPaso(pasoDesdeResumen(r));
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "No se pudo registrar el consentimiento.");
     } finally {
@@ -224,50 +235,18 @@ export default function FirmarPage() {
     }
   }
 
-  // Pedido explícito del usuario: la ubicación deja de ser un dato "mejor esfuerzo" --
-  // ahora es obligatoria para continuar. Antes, negarla o no tenerla disponible registraba
-  // el rechazo como evidencia y avanzaba igual a la foto de identidad; ahora se queda en
-  // este mismo paso con un mensaje claro y la opción de reintentar (el backend también
-  // bloquea firmar() sin ubicación capturada, ver PublicSignatureService -- esto no es solo
-  // una validación de interfaz que se pueda saltar llamando la API directo).
-  function onPedirGeolocalizacion() {
-    setCargandoAccion(true);
-    setErrorGeolocalizacion(null);
-    if (!navigator.geolocation) {
-      registrarGeolocalizacionFirma(token, { lat: null, lon: null, precisionM: null, rechazada: true })
-        .catch(() => undefined)
-        .finally(() => {
-          setCargandoAccion(false);
-          setErrorGeolocalizacion("Tu navegador no soporta compartir ubicación. Prueba desde otro navegador o dispositivo para poder continuar.");
-        });
-      return;
-    }
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        registrarGeolocalizacionFirma(token, {
-          lat: pos.coords.latitude,
-          lon: pos.coords.longitude,
-          precisionM: pos.coords.accuracy,
-          rechazada: false,
-        })
-          .then((r) => {
-            setResumen(r);
-            setPaso("foto_identidad");
-          })
-          .catch(() => setErrorGeolocalizacion("No se pudo guardar tu ubicación. Inténtalo de nuevo."))
-          .finally(() => setCargandoAccion(false));
-      },
-      () => {
-        registrarGeolocalizacionFirma(token, { lat: null, lon: null, precisionM: null, rechazada: true })
-          .catch(() => undefined)
-          .finally(() => {
-            setCargandoAccion(false);
-            setErrorGeolocalizacion(
-              "Necesitamos tu ubicación para continuar. Revisa que le hayas dado permiso de ubicación a este sitio en tu navegador y vuelve a intentarlo.",
-            );
-          });
-      },
-      { timeout: 8000 },
+  // La ubicación es obligatoria (el servidor también bloquea firmar sin ella). La petición al
+  // navegador vive en PasoUbicacion; aquí solo se guarda el resultado.
+  async function onUbicacion(coordenadas: Coordenadas) {
+    const r = await registrarGeolocalizacionFirma(token, { ...coordenadas, rechazada: false });
+    setResumen(r);
+    setPaso(pasoDesdeResumen(r));
+  }
+
+  // El rechazo del permiso queda como evidencia, pero no hace avanzar el proceso.
+  function onUbicacionDenegada() {
+    registrarGeolocalizacionFirma(token, { lat: null, lon: null, precisionM: null, rechazada: true }).catch(
+      () => undefined,
     );
   }
 
@@ -287,7 +266,7 @@ export default function FirmarPage() {
       }
       const r = await registrarIdentidadFirma(token, fotoIdentidad);
       setResumen(r);
-      setPaso("verificacion_humana");
+      setPaso(pasoDesdeResumen(r));
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "No se pudo guardar la foto.");
     } finally {
@@ -311,7 +290,7 @@ export default function FirmarPage() {
       }
       const r = await registrarVerificacionHumanaFirma(token, fotoHumana);
       setResumen(r);
-      setPaso("firmar");
+      setPaso(pasoDesdeResumen(r));
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "No se pudo guardar la foto.");
     } finally {
@@ -335,6 +314,13 @@ export default function FirmarPage() {
       setPaso("completado");
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "No se pudo registrar tu firma.");
+      // Si el servidor dice que falta un paso (o la firma sí quedó), se vuelve a donde toca.
+      obtenerResumenFirma(token)
+        .then((r) => {
+          setResumen(r);
+          setPaso(pasoDesdeResumen(r));
+        })
+        .catch(() => undefined);
     } finally {
       setCargandoAccion(false);
     }
@@ -376,10 +362,20 @@ export default function FirmarPage() {
         {paso === "cargando" && <p className="text-center text-sm text-[#6b6b6b]">Cargando...</p>}
 
         {paso === "error" && (
-          <Tarjeta>
-            <p className="text-center text-sm text-[#6b6b6b]">
-              Este enlace no es válido, ya fue usado o venció. Solicita a SIE Jurídicos que te envíe uno nuevo.
+          <Tarjeta className="text-center">
+            <p className="text-sm text-[#6b6b6b]">
+              {errorCarga ?? "No pudimos cargar tu proceso de firma. Revisa tu conexión e inténtalo de nuevo."}
             </p>
+            <button
+              type="button"
+              onClick={() => {
+                setPaso("cargando");
+                cargarResumen();
+              }}
+              className="mt-4 rounded-lg bg-[#1a1a1a]/5 px-4 py-2.5 text-sm font-medium text-[#1a1a1a]"
+            >
+              Reintentar
+            </button>
           </Tarjeta>
         )}
 
@@ -421,16 +417,21 @@ export default function FirmarPage() {
             {paso === "otp" && (
               <Tarjeta className="mt-4">
                 <h2 className="font-display text-lg text-[#1a1a1a]">Código de verificación</h2>
-                <p className="mt-2 text-sm text-[#6b6b6b]">Te enviamos un código de un solo uso. Ingrésalo para continuar.</p>
+                <p className="mt-2 text-sm text-[#6b6b6b]">
+                  Ingresa el código de un solo uso que enviamos a tu correo (revisa también «Spam»). Si abriste el
+                  enlace de nuevo o no te ha llegado, toca «Enviarme un código nuevo».
+                </p>
                 <input
                   value={codigoOtp}
-                  onChange={(e) => setCodigoOtp(e.target.value)}
+                  onChange={(e) => setCodigoOtp(e.target.value.replace(/\D/g, ""))}
                   placeholder="Código de 6 dígitos"
                   inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
                   className="mt-4 w-full rounded-lg border border-[#e2ddd1] bg-white px-4 py-3 text-center text-lg tracking-[0.3em] outline-none focus:border-[#b5922e]"
                 />
                 <button type="button" onClick={onReenviarOtp} className="mt-2 text-xs font-medium text-[#b5922e] hover:underline">
-                  No me llegó el código, reenviarlo
+                  Enviarme un código nuevo
                 </button>
                 <BotonContinuar onClick={onVerificarOtp} cargando={cargandoAccion} />
               </Tarjeta>
@@ -461,19 +462,7 @@ export default function FirmarPage() {
 
             {paso === "geolocalizacion" && (
               <Tarjeta className="mt-4">
-                <h2 className="font-display text-lg text-[#1a1a1a]">Confirma tu ubicación</h2>
-                <p className="mt-2 text-sm text-[#6b6b6b]">
-                  Tu navegador te pedirá permiso de ubicación. Es un requisito de este proceso de firma: hace falta
-                  para poder continuar.
-                </p>
-                {errorGeolocalizacion && (
-                  <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{errorGeolocalizacion}</p>
-                )}
-                <BotonContinuar
-                  onClick={onPedirGeolocalizacion}
-                  cargando={cargandoAccion}
-                  texto={errorGeolocalizacion ? "Reintentar" : "Continuar"}
-                />
+                <PasoUbicacion onUbicacion={onUbicacion} onDenegado={onUbicacionDenegada} />
               </Tarjeta>
             )}
 
@@ -559,9 +548,7 @@ export default function FirmarPage() {
               <Tarjeta className="mt-4 text-center">
                 <CheckCircle className="mx-auto h-10 w-10 text-emerald-600" weight="fill" />
                 <h2 className="mt-3 font-display text-lg text-[#1a1a1a]">Tu firma quedó registrada</h2>
-                <p className="mt-2 text-sm text-[#6b6b6b]">
-                  Te enviaremos el documento final firmado por correo en cuanto todas las partes completen su firma.
-                </p>
+                <DocumentoFinal token={token} disponibleInicial={resumen?.documentoFinalDisponible ?? false} />
                 <div className="mt-5 flex items-center justify-center gap-1.5 text-xs text-emerald-700">
                   <ShieldCheck className="h-4 w-4" weight="bold" /> Firma sellada con validez legal (Ley 527 de 1999)
                 </div>
@@ -660,5 +647,59 @@ function BotonContinuar({
       {cargando ? "Procesando..." : texto}
       {!cargando && <ArrowRight className="h-4 w-4" weight="bold" />}
     </button>
+  );
+}
+
+// El sellado ocurre justo después de responder a la última firma, así que el resumen que llegó
+// con ella todavía no lo refleja: se vuelve a consultar al mostrar esta pantalla.
+function DocumentoFinal({ token, disponibleInicial }: { token: string; disponibleInicial: boolean }) {
+  const [disponible, setDisponible] = useState(disponibleInicial);
+  const [consultando, setConsultando] = useState(false);
+
+  const comprobar = useCallback(
+    () =>
+      obtenerResumenFirma(token)
+        .then((r) => setDisponible(r.documentoFinalDisponible))
+        .catch(() => undefined),
+    [token],
+  );
+
+  useEffect(() => {
+    if (!disponibleInicial) void comprobar();
+  }, [disponibleInicial, comprobar]);
+
+  if (disponible) {
+    return (
+      <>
+        <p className="mt-2 text-sm text-[#6b6b6b]">
+          Todas las partes firmaron. El documento sellado también se envió a tu correo.
+        </p>
+        <a
+          href={urlDocumentoFinalFirma(token)}
+          className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg bg-[#b5922e] px-4 py-3 text-sm font-semibold text-[#1a1a1a]"
+        >
+          <DownloadSimple className="h-4 w-4" weight="bold" /> Descargar documento firmado
+        </a>
+      </>
+    );
+  }
+  return (
+    <>
+      <p className="mt-2 text-sm text-[#6b6b6b]">
+        Te enviaremos el documento final firmado por correo en cuanto todas las partes completen su firma. También
+        podrás descargarlo volviendo a este enlace.
+      </p>
+      <button
+        type="button"
+        disabled={consultando}
+        onClick={() => {
+          setConsultando(true);
+          void comprobar().finally(() => setConsultando(false));
+        }}
+        className="mt-3 rounded-lg bg-[#1a1a1a]/5 px-3 py-2 text-xs font-medium text-[#1a1a1a] disabled:opacity-60"
+      >
+        {consultando ? "Comprobando..." : "Comprobar si ya está listo"}
+      </button>
+    </>
   );
 }

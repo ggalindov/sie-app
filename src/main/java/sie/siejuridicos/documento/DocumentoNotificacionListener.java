@@ -8,6 +8,8 @@ import org.springframework.stereotype.Component;
 import sie.siejuridicos.correo.EmailService;
 import sie.siejuridicos.documento.events.DocumentoListoParaFirmarEvent;
 import sie.siejuridicos.documento.events.DocumentoRemitidoEvent;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
 import sie.siejuridicos.documento.events.OtpGeneradoEvent;
 import sie.siejuridicos.whatsapp.WhatsAppService;
 
@@ -96,7 +98,10 @@ public class DocumentoNotificacionListener {
     // el enlace (WhatsApp no puede llevar un adjunto generado dinámicamente) -- la
     // asignación de la parte exige correo en todos los casos precisamente para esto, ver
     // DocumentoAdminController.
-    @EventListener
+    // Solo después de confirmar el sellado: si algo fallara antes del commit, las partes no deben
+    // haber recibido un documento que el sistema todavía no da por sellado (ni recibirlo de nuevo
+    // en cada reintento).
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onDocumentoRemitido(DocumentoRemitidoEvent event) {
         DocumentoFirmante firmante = event.firmante();
         if (firmante.getClienteCrm() == null || firmante.getClienteCrm().getCorreo() == null

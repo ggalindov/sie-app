@@ -7,6 +7,8 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import sie.siejuridicos.common.exception.EntidadInvalidaException;
 import sie.siejuridicos.crm.ClienteCrm;
 import sie.siejuridicos.crm.TipoClienteCrm;
@@ -18,6 +20,7 @@ import sie.siejuridicos.usuario.UsuarioInterno;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 // Orquestador del motor de firma electrónica de SIE. A diferencia del motor de referencia
 // (UCN, que resuelve dinámicamente "cuál conciliador y cuál director firman" porque cada
@@ -178,15 +181,34 @@ public class DocumentoFirmaService {
     // de una firma o el cierre de la compuerta de staff que ya se persistieron en esta misma
     // transacción. El documento queda tal como estaba (FIRMADO_STAFF/EN_FIRMA_PARTES, nunca a
     // medio sellar) y DocumentoSellaInfoRetryScheduler reintenta más tarde.
+    // El sellado corre en su propia transacción, así que debe lanzarse DESPUÉS del commit: antes
+    // de eso todavía no ve la firma recién guardada, no hacía nada y el documento final solo
+    // salía cuando pasaba el reintento programado, minutos más tarde.
     private void intentarSellarSinPropagarError(DocumentoFirma documento) {
+        UUID documentoId = documento.getId();
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            sellarOAnotarFallo(documentoId);
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                sellarOAnotarFallo(documentoId);
+            }
+        });
+    }
+
+    private void sellarOAnotarFallo(UUID documentoId) {
         try {
-            documentoSellaInfoService.intentarSellarYRemitir(documento.getId());
+            documentoSellaInfoService.intentarSellarYRemitir(documentoId);
         } catch (RuntimeException ex) {
             log.error("Fallo al sellar el documento {} tras completar las firmas; se reintentará automáticamente. Causa: {}",
-                    documento.getId(), ex.getMessage(), ex);
-            documentoTimelineService.registrarSistema(documento, DocumentoEvento.TIPO_SELLADO_FALLIDO,
-                    "No fue posible sellar el documento tras completar las firmas (" + ex.getMessage()
-                            + "). Las firmas ya registradas quedan a salvo; el sistema reintentará el sellado automáticamente.");
+                    documentoId, ex.getMessage(), ex);
+            try {
+                documentoSellaInfoService.registrarFalloSellado(documentoId, ex.getMessage());
+            } catch (RuntimeException exRegistro) {
+                log.error("Tampoco se pudo anotar el fallo de sellado del documento {}", documentoId, exRegistro);
+            }
         }
     }
 

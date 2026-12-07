@@ -47,13 +47,16 @@ public class DocumentoAdminController {
     private final DocumentoAdminService documentoAdminService;
     private final DocumentChangeRequestService documentChangeRequestService;
     private final ObjectMapper objectMapper;
+    private final ReenvioEnlaceFirmaService reenvioEnlaceFirmaService;
 
     public DocumentoAdminController(DocumentoAdminService documentoAdminService,
                                      DocumentChangeRequestService documentChangeRequestService,
-                                     ObjectMapper objectMapper) {
+                                     ObjectMapper objectMapper,
+                                     ReenvioEnlaceFirmaService reenvioEnlaceFirmaService) {
         this.documentoAdminService = documentoAdminService;
         this.documentChangeRequestService = documentChangeRequestService;
         this.objectMapper = objectMapper;
+        this.reenvioEnlaceFirmaService = reenvioEnlaceFirmaService;
     }
 
     // gerenteIds (pedido explícito del usuario, 2026-10-31: "en abogados pon tambien
@@ -106,6 +109,15 @@ public class DocumentoAdminController {
                 .header(HttpHeaders.CONTENT_DISPOSITION,
                         ContentDisposition.attachment().filename("certificado-evidencia.pdf", StandardCharsets.UTF_8).build().toString())
                 .body(pdf);
+    }
+
+    // Reenviar el enlace a una parte sin volver a subir el documento.
+    @PostMapping("/{id}/firmantes/{firmanteId}/reenviar")
+    @PreAuthorize("hasRole('ADMIN_GENERAL')")
+    public ResponseEntity<Void> reenviarEnlace(@PathVariable UUID id, @PathVariable UUID firmanteId,
+                                               @AuthenticationPrincipal UsuarioInternoPrincipal principal) {
+        reenvioEnlaceFirmaService.reenviar(id, firmanteId, principal.getId());
+        return ResponseEntity.noContent().build();
     }
 
     // Pedido explícito del usuario: cancelar un proceso de firma en marcha desde el panel

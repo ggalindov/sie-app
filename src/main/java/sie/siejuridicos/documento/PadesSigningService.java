@@ -181,6 +181,14 @@ public class PadesSigningService {
         apariencia.setLocation(ubicacion);
         apariencia.setCertificationLevel(PdfSignatureAppearance.NOT_CERTIFIED);
         apariencia.setVisibleSignature(campoFirmaVisible(reader), reader.getNumberOfPages(), null);
+        // Texto del recuadro explícito: sin él, OpenPDF lo arma leyendo una cadena de certificados que
+        // en la firma externa no existe, preClose() lanza NullPointerException y el documento queda
+        // sin firma digital.
+        apariencia.setLayer2Text(String.join(System.lineSeparator(),
+                "Sellado digitalmente por SIE Jurídicos", ubicacion));
+        // Sin las capas antiguas de Acrobat, que imprimen un "Signature Not Verified" y un signo de
+        // interrogación encima del recuadro en cualquier visor.
+        apariencia.setAcro6Layers(true);
 
         Calendar fechaFirma = apariencia.getSignDateNullSafe();
         PdfSignature diccionarioFirma = new PdfSignature(PdfName.ADOBE_PPKLITE, PdfName.ADBE_PKCS7_DETACHED);

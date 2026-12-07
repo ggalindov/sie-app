@@ -69,6 +69,8 @@ public class SignerTokenService {
         String tokenPlano = Base64.getUrlEncoder().withoutPadding().encodeToString(aleatorio);
         firmante.setTokenHash(hash(tokenPlano));
         firmante.setTokenExpiraEn(LocalDateTime.now().plusDays(tokenFirmaDias));
+        // Enlace nuevo, intentos nuevos: es la única salida de quien se bloqueó escribiendo su documento.
+        firmante.reiniciarIntentosIdentidad();
         return tokenPlano;
     }
 

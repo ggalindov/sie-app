@@ -81,7 +81,10 @@ public class FirmaRecordatorioService {
             return false;
         }
         List<DocumentoFirmante> firmantes = documentoFirmanteRepository.findByDocumentoIdOrderByOrdenAsc(documentoId);
-        LocalDateTime inicio = firmantes.stream().map(DocumentoFirmante::getCreadoEn).min(Comparator.naturalOrder()).orElse(ahora);
+        LocalDateTime emision = firmantes.stream().map(DocumentoFirmante::getCreadoEn).min(Comparator.naturalOrder()).orElse(ahora);
+        // Un reenvío manual desde el panel reinicia el plazo.
+        LocalDateTime inicio = firmantes.stream().map(DocumentoFirmante::getReenviadoEn).filter(java.util.Objects::nonNull)
+                .max(Comparator.naturalOrder()).filter(emision::isBefore).orElse(emision);
         if (ahora.isAfter(inicio.plus(expiracion))) {
             expirar(documento, firmantes);
             return true;
