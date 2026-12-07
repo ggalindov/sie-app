@@ -132,5 +132,7 @@ public class FirmaRecordatorioService {
         documentoTimelineService.registrarSistema(documento, DocumentoEvento.TIPO_PROCESO_EXPIRADO,
                 "El proceso de firma expiró tras " + expiracion.toDays() + " día(s) sin completarse; "
                         + expirados + " firmante(s) pasaron a EXPIRADO y el documento quedó ANULADO.");
+        eventPublisher.publishEvent(new sie.siejuridicos.documento.events.ProcesoFirmaCerradoEvent(
+                documento.getId(), sie.siejuridicos.documento.events.ProcesoFirmaCerradoEvent.Causa.EXPIRADO));
     }
 }

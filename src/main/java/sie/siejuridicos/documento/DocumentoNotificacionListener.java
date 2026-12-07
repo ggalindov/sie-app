@@ -54,6 +54,12 @@ public class DocumentoNotificacionListener {
             } else if (DocumentoFirmante.CANAL_WHATSAPP.equals(firmante.getCanalNotificacion())) {
                 whatsAppService.enviarEnlaceFirmaDocumento(firmante.getNombreCapturado(), firmante.getDestinoNotificacion(),
                         nombreDocumento, event.urlFirma());
+                // Respaldo: que Meta acepte un mensaje no garantiza que llegue.
+                String correo = AvisosProcesoFirmaListener.correoDe(firmante);
+                if (correo != null && !correo.isBlank()) {
+                    emailService.enviarEnlaceFirmaDocumento(firmante.getNombreCapturado(), correo,
+                            nombreDocumento, event.urlFirma());
+                }
             } else {
                 log.warn("Firmante {} sin canal de notificación válido; no se pudo enviar el enlace de firma.", firmante.getId());
             }
@@ -104,13 +110,13 @@ public class DocumentoNotificacionListener {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onDocumentoRemitido(DocumentoRemitidoEvent event) {
         DocumentoFirmante firmante = event.firmante();
-        if (firmante.getClienteCrm() == null || firmante.getClienteCrm().getCorreo() == null
-                || firmante.getClienteCrm().getCorreo().isBlank()) {
+        String correo = AvisosProcesoFirmaListener.correoDe(firmante);
+        if (correo == null || correo.isBlank()) {
             log.warn("Firmante {} sin correo registrado; no se pudo remitir el documento final.", firmante.getId());
             return;
         }
         try {
-            emailService.enviarDocumentoFirmadoFinal(firmante.getNombreCapturado(), firmante.getClienteCrm().getCorreo(),
+            emailService.enviarDocumentoFirmadoFinal(firmante.getNombreCapturado(), correo,
                     firmante.getDocumento().getNombre(), event.pdfFinal());
         } catch (Exception ex) {
             log.warn("No se pudo remitir el documento final al firmante {}: {}", firmante.getId(), ex.getMessage());

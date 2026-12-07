@@ -13,6 +13,9 @@ import sie.siejuridicos.common.exception.EntidadInvalidaException;
 import sie.siejuridicos.crm.ClienteCrm;
 import sie.siejuridicos.crm.TipoClienteCrm;
 import sie.siejuridicos.documento.events.DocumentoFirmaRechazadaEvent;
+import sie.siejuridicos.documento.events.FirmaStaffFaltanteEvent;
+import sie.siejuridicos.documento.events.ParteFirmoEvent;
+import sie.siejuridicos.documento.events.ProcesoFirmaCerradoEvent;
 import sie.siejuridicos.documento.events.DocumentoListoParaFirmarEvent;
 import sie.siejuridicos.documento.pdf.SignatureImageProcessor;
 import sie.siejuridicos.usuario.UsuarioInterno;
@@ -97,7 +100,9 @@ public class DocumentoFirmaService {
         documentoTimelineService.registrarSistema(documento, DocumentoEvento.TIPO_EMITIDO,
                 "Documento '" + documento.getNombre() + "' emitido con número de secuencia " + documento.getNumeroSecuencia() + ".");
         documento.setEstadoDocumento(DocumentoFirma.ESTADO_DOC_EMITIDO);
-        intentarFirmarYSellar(documento);
+        if (!intentarFirmarYSellar(documento)) {
+            eventPublisher.publishEvent(new FirmaStaffFaltanteEvent(documento.getId()));
+        }
     }
 
     // otrosGerentes (pedido explícito del usuario: "en abogados pon tambien opcional las
@@ -273,6 +278,7 @@ public class DocumentoFirmaService {
                 null, firmante, firmante.getNombreCapturado() + " firmó el documento en línea.",
                 firmante.getIpCaptura(), firmante.getUserAgentCaptura());
         emitirEnlaceDeSiguientes(documento);
+        eventPublisher.publishEvent(new ParteFirmoEvent(documento.getId(), firmante.getId()));
         intentarSellarSinPropagarError(documento);
     }
 
@@ -308,6 +314,7 @@ public class DocumentoFirmaService {
         documentoTimelineService.registrarSistema(documento, DocumentoEvento.TIPO_PROCESO_ANULADO,
                 "El proceso de firma se anuló: " + firmante.getNombreCapturado() + " rechazó firmar.");
         eventPublisher.publishEvent(new DocumentoFirmaRechazadaEvent(documento, firmante.getNombreCapturado(), motivo));
+        eventPublisher.publishEvent(new ProcesoFirmaCerradoEvent(documento.getId(), ProcesoFirmaCerradoEvent.Causa.RECHAZADO));
     }
 
     // Cancelación manual por gerencia (pedido explícito del usuario, ver
@@ -342,6 +349,7 @@ public class DocumentoFirmaService {
         documento.setEstadoDocumento(DocumentoFirma.ESTADO_DOC_CANCELADO);
         documentoTimelineService.registrarStaff(documento, DocumentoEvento.TIPO_PROCESO_CANCELADO, staff,
                 "Gerencia canceló el proceso de firma. Motivo: " + (motivo == null || motivo.isBlank() ? "no indicado." : motivo));
+        eventPublisher.publishEvent(new ProcesoFirmaCerradoEvent(documento.getId(), ProcesoFirmaCerradoEvent.Causa.CANCELADO));
     }
 
     // Biometría dinámica del trazo (puntos x/y/tiempo/presión): un dato más sensible que

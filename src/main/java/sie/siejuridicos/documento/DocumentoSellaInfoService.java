@@ -207,11 +207,9 @@ public class DocumentoSellaInfoService {
     private void remitir(DocumentoFirma documento, List<DocumentoFirmante> firmantes) {
         documento.setEstadoDocumento(DocumentoFirma.ESTADO_DOC_REMITIDO);
         documentoTimelineService.registrarSistema(documento, DocumentoEvento.TIPO_REMITIDO,
-                "Documento sellado remitido a todas las partes.");
+                "Documento sellado remitido a todos los firmantes.");
         for (DocumentoFirmante firmante : firmantes) {
-            if (firmante.esParteExterna()) {
-                eventPublisher.publishEvent(new DocumentoRemitidoEvent(firmante, documento.getContenidoPdf()));
-            }
+            eventPublisher.publishEvent(new DocumentoRemitidoEvent(firmante, documento.getContenidoPdf()));
         }
     }
 

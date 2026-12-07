@@ -24,6 +24,7 @@ public enum TipoEnvio {
     ENLACE_FIRMA_DOCUMENTO("Enlace de firma de documento"),
     OTP_FIRMA_DOCUMENTO("Código de verificación de firma"),
     DOCUMENTO_FIRMADO_FINAL("Documento firmado final"),
+    AVISO_PROCESO_FIRMA("Aviso del proceso de firma"),
     RECORDATORIO_FIRMA("Recordatorio de firma pendiente"),
     ALERTA_INTEGRIDAD_DOCUMENTO("Alerta de integridad de documento"),
     ALERTA_FIRMA_RECHAZADA("Alerta de firma rechazada"),

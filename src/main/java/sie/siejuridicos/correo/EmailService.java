@@ -976,8 +976,9 @@ public class EmailService {
                 </td></tr>
                 </table>
                 %s
-                <p style="margin:0 0 20px;">El enlace es personal e intransferible, y vence en unos días. Si no
-                esperabas este correo, puedes ignorarlo con tranquilidad.</p>
+                <p style="margin:0 0 20px;">El enlace es personal e intransferible, y vence en unos días. Ábrelo desde
+                tu celular; si has recibido varios correos, usa el más reciente. Si no esperabas este mensaje, puedes
+                ignorarlo con tranquilidad.</p>
                 %s
                 """.formatted(
                 escaparHtml(nombreParte), nombreFirma,
@@ -1014,6 +1015,19 @@ public class EmailService {
         boolean exito = enviarHtml(correo, "Tu código de verificación - " + nombreFirma, cuerpo);
         registroEnvioService.registrar(CanalEnvio.EMAIL, TipoEnvio.OTP_FIRMA_DOCUMENTO,
                 nombreParte, correo, "Código de verificación", exito);
+    }
+
+    // Avisos de avance y cierre del proceso de firma (ver AvisosProcesoFirmaListener).
+    @Async
+    public void enviarAvisoProcesoFirma(String nombre, String correo, String asunto, String mensaje, String detalle) {
+        String cuerpo = """
+                <p style="margin:0 0 16px;">Hola %s,</p>
+                <p style="margin:0 0 16px;">%s</p>
+                <p style="margin:0 0 20px;">%s</p>
+                %s
+                """.formatted(escaparHtml(nombre), escaparHtml(mensaje), escaparHtml(detalle), firmaCierre());
+        boolean exito = enviarHtml(correo, asunto + " - " + nombreFirma, cuerpo);
+        registroEnvioService.registrar(CanalEnvio.EMAIL, TipoEnvio.AVISO_PROCESO_FIRMA, nombre, correo, asunto, exito);
     }
 
     // Documento ya sellado y firmado por todas las partes, adjunto en PDF -- SIEMPRE por
