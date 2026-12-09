@@ -162,6 +162,32 @@ public class DocumentoFirma {
     @Column(name = "fecha_creacion", updatable = false)
     private LocalDateTime fechaCreacion;
 
+    // Archivar solo oculta el documento del listado principal: no cambia su estado legal
+    // ni su evidencia, y se puede deshacer.
+    @Column(nullable = false)
+    private boolean archivado;
+
+    @Column(name = "archivado_en")
+    private LocalDateTime archivadoEn;
+
+    public boolean isArchivado() {
+        return archivado;
+    }
+
+    public LocalDateTime getArchivadoEn() {
+        return archivadoEn;
+    }
+
+    public void archivar() {
+        this.archivado = true;
+        this.archivadoEn = LocalDateTime.now();
+    }
+
+    public void desarchivar() {
+        this.archivado = false;
+        this.archivadoEn = null;
+    }
+
     protected DocumentoFirma() {
     }
 

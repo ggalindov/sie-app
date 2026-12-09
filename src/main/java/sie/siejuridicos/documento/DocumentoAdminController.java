@@ -81,8 +81,21 @@ public class DocumentoAdminController {
     }
 
     @GetMapping
-    public ResponseEntity<List<DocumentoFirmaListadoDto>> listar(@RequestParam(required = false) String estado) {
-        return ResponseEntity.ok(documentoAdminService.listar(estado));
+    public ResponseEntity<List<DocumentoFirmaListadoDto>> listar(@RequestParam(required = false) String estado,
+                                                                  @RequestParam(defaultValue = "false") boolean archivados) {
+        return ResponseEntity.ok(documentoAdminService.listar(estado, archivados));
+    }
+
+    @PostMapping("/{id}/archivar")
+    @PreAuthorize("hasRole('ADMIN_GENERAL')")
+    public ResponseEntity<DocumentoFirmaListadoDto> archivar(@PathVariable UUID id) {
+        return ResponseEntity.ok(documentoAdminService.archivar(id));
+    }
+
+    @PostMapping("/{id}/desarchivar")
+    @PreAuthorize("hasRole('ADMIN_GENERAL')")
+    public ResponseEntity<DocumentoFirmaListadoDto> desarchivar(@PathVariable UUID id) {
+        return ResponseEntity.ok(documentoAdminService.desarchivar(id));
     }
 
     @GetMapping("/{id}")

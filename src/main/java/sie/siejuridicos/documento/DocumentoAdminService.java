@@ -203,10 +203,10 @@ public class DocumentoAdminService {
     }
 
     @Transactional(readOnly = true)
-    public List<DocumentoFirmaListadoDto> listar(String estado) {
+    public List<DocumentoFirmaListadoDto> listar(String estado, boolean archivados) {
         List<DocumentoFirma> documentos = (estado == null || estado.isBlank())
-                ? documentoFirmaRepository.findTop200ByOrderByFechaCreacionDesc()
-                : documentoFirmaRepository.findByEstadoDocumento(estado);
+                ? documentoFirmaRepository.findTop200ByArchivadoOrderByFechaCreacionDesc(archivados)
+                : documentoFirmaRepository.findByEstadoDocumentoAndArchivadoOrderByFechaCreacionDesc(estado, archivados);
         return documentos.stream().map(DocumentoFirmaListadoDto::from).toList();
     }
 
@@ -222,6 +222,27 @@ public class DocumentoAdminService {
     // Imagen PNG de la firma manuscrita que dejó un firmante, para que el panel permita
     // revisar la trazabilidad (quién ya firmó y cómo quedó su firma). Valida que el
     // firmante pertenezca al documento pedido.
+    // Solo se archiva lo que ya terminó (completado, anulado o cancelado): un proceso en
+    // marcha con firmas pendientes no se puede esconder del listado principal.
+    @Transactional
+    public DocumentoFirmaListadoDto archivar(UUID documentoId) {
+        DocumentoFirma documento = obtener(documentoId);
+        if (!List.of(DocumentoFirma.ESTADO_DOC_ENCRIPTADO, DocumentoFirma.ESTADO_DOC_ANULADO,
+                DocumentoFirma.ESTADO_DOC_CANCELADO).contains(documento.getEstadoDocumento())) {
+            throw new EntidadInvalidaException(
+                    "Solo se pueden archivar documentos completados, anulados o cancelados. Este todavía está en proceso.");
+        }
+        documento.archivar();
+        return DocumentoFirmaListadoDto.from(documento);
+    }
+
+    @Transactional
+    public DocumentoFirmaListadoDto desarchivar(UUID documentoId) {
+        DocumentoFirma documento = obtener(documentoId);
+        documento.desarchivar();
+        return DocumentoFirmaListadoDto.from(documento);
+    }
+
     @Transactional(readOnly = true)
     public byte[] firmaDeFirmante(UUID documentoId, UUID firmanteId) {
         DocumentoFirmante firmante = documentoFirmanteRepository.findById(firmanteId)

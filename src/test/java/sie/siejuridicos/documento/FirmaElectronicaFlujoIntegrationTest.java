@@ -176,6 +176,23 @@ class FirmaElectronicaFlujoIntegrationTest {
     }
 
     @Test
+    void soloSeArchivaLoTerminadoYSePuedeVerYDesarchivar() throws Exception {
+        UUID documento = emitir("4040404040");
+        // En proceso (con firmas pendientes): no se esconde del listado principal.
+        assertThrows(EntidadInvalidaException.class, () -> documentoAdminService.archivar(documento));
+
+        documentoAdminService.cancelar(documento, "prueba", gerenteId);
+        assertTrue(documentoAdminService.archivar(documento).archivado());
+        String id = documento.toString();
+        assertTrue(documentoAdminService.listar(null, false).stream().noneMatch(d -> d.id().equals(id)));
+        assertTrue(documentoAdminService.listar(null, true).stream().anyMatch(d -> d.id().equals(id)));
+        assertTrue(documentoAdminService.listar("CANCELADO", true).stream().anyMatch(d -> d.id().equals(id)));
+
+        assertFalse(documentoAdminService.desarchivar(documento).archivado());
+        assertTrue(documentoAdminService.listar(null, false).stream().anyMatch(d -> d.id().equals(id)));
+    }
+
+    @Test
     void sinPartesExternasSeSellaApenasSeEmite() throws Exception {
         var creado = documentoAdminService.crear(pdf(), "Solo firma interna", null, null, null, null, gerenteId);
         assertEquals("ENCRIPTADO", estadoDocumento(UUID.fromString(creado.id())));

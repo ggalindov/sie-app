@@ -3568,6 +3568,8 @@ export type DocumentoFirmaListado = {
 
   fechaCreacion: string;
 
+  archivado: boolean;
+
 };
 
 
@@ -3652,9 +3654,9 @@ export type DocumentoSeguimiento = {
 
 
 
-export function listarDocumentosFirma(estado?: EstadoDocumentoFirma): Promise<DocumentoFirmaListado[]> {
+export function listarDocumentosFirma(estado?: EstadoDocumentoFirma, archivados = false): Promise<DocumentoFirmaListado[]> {
 
-  const parametros = estado ? `?estado=${estado}` : "";
+  const parametros = `?archivados=${archivados}${estado ? `&estado=${estado}` : ""}`;
 
   return pedido<DocumentoFirmaListado[]>(`/api/admin/documentos${parametros}`);
 
@@ -3816,6 +3818,15 @@ export async function obtenerFirmaFirmante(documentoId: string, firmanteId: stri
     throw new ApiError(await parseErrorMessage(res), res.status);
   }
   return URL.createObjectURL(await res.blob());
+}
+
+// Archivar solo oculta el documento del listado principal (solo si ya terminó); se puede deshacer.
+export function archivarDocumentoFirma(id: string): Promise<DocumentoFirmaListado> {
+  return pedido<DocumentoFirmaListado>(`/api/admin/documentos/${id}/archivar`, { method: "POST" });
+}
+
+export function desarchivarDocumentoFirma(id: string): Promise<DocumentoFirmaListado> {
+  return pedido<DocumentoFirmaListado>(`/api/admin/documentos/${id}/desarchivar`, { method: "POST" });
 }
 
 export function descargarCertificadoEvidencia(id: string, nombreDocumento: string): Promise<void> {

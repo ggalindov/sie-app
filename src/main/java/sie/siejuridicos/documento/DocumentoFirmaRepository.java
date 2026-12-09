@@ -40,6 +40,11 @@ public interface DocumentoFirmaRepository extends JpaRepository<DocumentoFirma, 
 
     List<DocumentoFirma> findTop200ByOrderByFechaCreacionDesc();
 
+    // Listado del panel separado entre activos y archivados.
+    List<DocumentoFirma> findTop200ByArchivadoOrderByFechaCreacionDesc(boolean archivado);
+
+    List<DocumentoFirma> findByEstadoDocumentoAndArchivadoOrderByFechaCreacionDesc(String estadoDocumento, boolean archivado);
+
     // Buscador total del panel (ver sie.siejuridicos.busqueda.BusquedaService): nombre es
     // plano (no cifrado), LIKE/ILIKE directo en SQL.
     List<DocumentoFirma> findByNombreContainingIgnoreCase(String nombre);

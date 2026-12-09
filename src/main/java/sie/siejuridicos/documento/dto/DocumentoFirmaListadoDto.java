@@ -12,7 +12,8 @@ public record DocumentoFirmaListadoDto(
         Long numeroSecuencia,
         String estadoDocumento,
         String estadoIntegridad,
-        LocalDateTime fechaCreacion
+        LocalDateTime fechaCreacion,
+        boolean archivado
 ) {
     public static DocumentoFirmaListadoDto from(DocumentoFirma d) {
         return new DocumentoFirmaListadoDto(
@@ -23,7 +24,8 @@ public record DocumentoFirmaListadoDto(
                 d.getNumeroSecuencia(),
                 d.getEstadoDocumento(),
                 d.getEstadoIntegridad(),
-                d.getFechaCreacion()
+                d.getFechaCreacion(),
+                d.isArchivado()
         );
     }
 }

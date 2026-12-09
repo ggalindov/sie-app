@@ -3,10 +3,12 @@
 import Link from "next/link";
 import { useEffect, useState, type MouseEvent } from "react";
 import { toast } from "sonner";
-import { Plus, FileText, ShieldCheck, WarningCircle, Trash } from "@phosphor-icons/react";
+import { Plus, FileText, ShieldCheck, WarningCircle, Trash, Archive, ArrowUUpLeft } from "@phosphor-icons/react";
 import {
   listarDocumentosFirma,
   eliminarDocumentoFirma,
+  archivarDocumentoFirma,
+  desarchivarDocumentoFirma,
   ApiError,
   type DocumentoFirmaListado,
   type EstadoDocumentoFirma,
@@ -50,6 +52,9 @@ function tonoEstado(estado: EstadoDocumentoFirma): "neutral" | "gold" | "success
 // repite la vista de detalle (ver [id]/page.tsx, ESTADOS_ELIMINABLES): solo se puede
 // eliminar un documento que ya esté Cancelado o Anulado, nunca uno con firmantes activos.
 const ESTADOS_ELIMINABLES = ["ANULADO", "CANCELADO"];
+// Solo se archiva lo que ya terminó (el backend lo exige igual): un proceso con firmas
+// pendientes no se esconde del listado principal.
+const ESTADOS_ARCHIVABLES = ["ENCRIPTADO", "ANULADO", "CANCELADO"];
 
 const filtros: { label: string; estado?: EstadoDocumentoFirma }[] = [
   { label: "Todos" },
@@ -65,15 +70,33 @@ export default function DocumentosPage() {
   const [documentos, setDocumentos] = useState<DocumentoFirmaListado[] | null>(null);
   const [filtroActivo, setFiltroActivo] = useState(0);
   const [eliminandoId, setEliminandoId] = useState<string | null>(null);
+  const [verArchivados, setVerArchivados] = useState(false);
+  const [archivandoId, setArchivandoId] = useState<string | null>(null);
 
   useEffect(() => {
     cargar(filtros[filtroActivo].estado);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filtroActivo]);
+  }, [filtroActivo, verArchivados]);
+
+  async function onArchivar(e: MouseEvent, id: string, archivar: boolean) {
+    e.preventDefault();
+    e.stopPropagation();
+    setArchivandoId(id);
+    try {
+      await (archivar ? archivarDocumentoFirma(id) : desarchivarDocumentoFirma(id));
+      toast.success(archivar ? "Documento archivado." : "Documento devuelto al listado principal.");
+      // Sale de la vista actual: en la principal si se archivó, en archivados si se desarchivó.
+      setDocumentos((actual) => actual?.filter((d) => d.id !== id) ?? actual);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "No se pudo completar la acción.");
+    } finally {
+      setArchivandoId(null);
+    }
+  }
 
   function cargar(estado?: EstadoDocumentoFirma) {
     setDocumentos(null);
-    listarDocumentosFirma(estado)
+    listarDocumentosFirma(estado, verArchivados)
       .then(setDocumentos)
       .catch(() => toast.error("No se pudieron cargar los documentos."));
   }
@@ -120,7 +143,18 @@ export default function DocumentosPage() {
         }
       />
 
-      <div className="mb-5 flex flex-wrap gap-2">
+      <div className="mb-5 flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setVerArchivados((v) => !v)}
+          aria-pressed={verArchivados}
+          className={`mr-2 inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium ring-1 transition-colors ${
+            verArchivados ? "bg-gold text-ink-fixed ring-gold" : "bg-transparent text-ink-soft ring-line hover:bg-ink/5"
+          }`}
+        >
+          <Archive className="h-3.5 w-3.5" weight="bold" />
+          {verArchivados ? "Viendo archivados (volver)" : "Ver archivados"}
+        </button>
         {filtros.map((f, i) => (
           <button
             key={f.label}
@@ -139,8 +173,14 @@ export default function DocumentosPage() {
         <AdminLoader />
       ) : documentos.length === 0 ? (
         <EmptyState
-          title="No hay documentos en este filtro"
-          description={sesion?.rol === "ADMIN_GENERAL" ? "Crea el primero desde el botón de arriba." : undefined}
+          title={verArchivados ? "No hay documentos archivados en este filtro" : "No hay documentos en este filtro"}
+          description={
+            verArchivados
+              ? "Los documentos terminados que archives aparecerán aquí."
+              : sesion?.rol === "ADMIN_GENERAL"
+                ? "Crea el primero desde el botón de arriba."
+                : undefined
+          }
         />
       ) : (
         <div className="space-y-3">
@@ -172,6 +212,18 @@ export default function DocumentosPage() {
                     </p>
                   </div>
                 </div>
+                {sesion?.rol === "ADMIN_GENERAL" && (verArchivados || ESTADOS_ARCHIVABLES.includes(d.estadoDocumento)) && (
+                  <button
+                    type="button"
+                    onClick={(e) => onArchivar(e, d.id, !verArchivados)}
+                    disabled={archivandoId === d.id}
+                    aria-label={verArchivados ? "Desarchivar documento" : "Archivar documento"}
+                    title={verArchivados ? "Desarchivar" : "Archivar"}
+                    className="flex h-8 w-8 shrink-0 items-center justify-center self-end rounded-lg text-ink-soft transition-colors hover:bg-ink/5 hover:text-ink disabled:opacity-40 sm:self-auto"
+                  >
+                    {verArchivados ? <ArrowUUpLeft className="h-4 w-4" weight="bold" /> : <Archive className="h-4 w-4" weight="light" />}
+                  </button>
+                )}
                 {sesion?.rol === "ADMIN_GENERAL" && ESTADOS_ELIMINABLES.includes(d.estadoDocumento) && (
                   <button
                     type="button"
