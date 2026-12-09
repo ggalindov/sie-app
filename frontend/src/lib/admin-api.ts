@@ -3444,6 +3444,19 @@ export function consultarMiFirma(): Promise<EstadoMiFirma> {
 
 
 
+// ---------- Asistente de ayuda del panel ----------
+
+export type TurnoAyuda = { rol: "USUARIO" | "ASISTENTE"; contenido: string };
+
+export type RespuestaAyuda = { respuesta: string; derivarSoporte: boolean; whatsappSoporte: string };
+
+export function preguntarAyuda(mensaje: string, historial: TurnoAyuda[]): Promise<RespuestaAyuda> {
+  return pedido<RespuestaAyuda>("/api/admin/ayuda/mensaje", {
+    method: "POST",
+    body: JSON.stringify({ mensaje, historial }),
+  });
+}
+
 // La firma guardada como URL local (el endpoint exige el token). Liberar con URL.revokeObjectURL.
 export async function obtenerImagenMiFirma(): Promise<string> {
   const token = obtenerToken();

@@ -38,6 +38,7 @@ import { Tooltip } from "@base-ui/react/tooltip";
 import { useAuth } from "@/lib/auth-context";
 import { AdminLoader } from "@/components/admin/ui";
 import { NotificacionesPanel } from "@/components/admin/notificaciones-panel";
+import { AyudaAsistente } from "@/components/admin/ayuda-asistente";
 import { CasosPendientesPopup } from "@/components/admin/casos-pendientes-popup";
 import { BuscadorGlobal } from "@/components/admin/buscador-global";
 import { listarSolicitudes, listarPqrs, listarCasos, listarCasosPrivados, listarCobros, listarTareasPendientes, listarProcesosDetectados } from "@/lib/admin-api";
@@ -374,6 +375,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
             <span className="font-display text-sm font-semibold">Panel</span>
           </div>
           <div className="flex items-center gap-1">
+            <AyudaAsistente variante="clara" />
             <NotificacionesPanel variante="clara" />
             <button
               type="button"
@@ -643,6 +645,7 @@ function SidebarContent({
           <span className="relative font-display text-base font-semibold text-night-ink tracking-tight">Panel</span>
           
           <div className="relative ml-auto flex items-center gap-1">
+            <AyudaAsistente />
             {/* Campanita de notificaciones */}
             <NotificacionesPanel />
           </div>
@@ -667,7 +670,8 @@ function SidebarContent({
 
       {/* Campanita en modo contraído centrada debajo de la cabecera */}
       {contraido && (
-        <div className="flex justify-center border-b border-white/5 py-2 shrink-0">
+        <div className="flex flex-col items-center gap-1 border-b border-white/5 py-2 shrink-0">
+          <AyudaAsistente />
           <NotificacionesPanel />
         </div>
       )}
