@@ -122,7 +122,7 @@ export default function PerfilPage() {
         </div>
         <p className="mt-1 text-xs text-ink-soft">
           El motor de firma electrónica usa esta imagen para insertar tu firma automáticamente en los documentos donde
-          quedes como firmante de staff. Dibújala abajo o sube una imagen (PNG/JPEG, máx. 2MB).
+          quedes como firmante de staff. Dibújala abajo o sube una imagen (PNG/JPEG, máx. 10MB).
         </p>
 
         {tieneFirma === null ? null : (

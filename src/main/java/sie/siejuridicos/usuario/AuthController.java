@@ -47,7 +47,7 @@ public class AuthController {
 
     // Motor de firma electrónica (ver sie.siejuridicos.documento): "Mi firma" en el perfil
     // -- cada usuario interno sube su propia firma manuscrita una sola vez (o la
-    // reemplaza), nunca la sube otro en su nombre. Acepta PNG o JPEG hasta 2MB (una firma
+    // reemplaza), nunca la sube otro en su nombre. Acepta PNG o JPEG hasta 10MB (una foto de celular sin editar pesa 3-8MB; una firma
     // manuscrita escaneada/fotografiada nunca necesita más).
     @PostMapping(value = "/firma", consumes = "multipart/form-data")
     public ResponseEntity<Void> actualizarFirma(@AuthenticationPrincipal UsuarioInternoPrincipal principal,
@@ -55,8 +55,8 @@ public class AuthController {
         if (archivo.isEmpty()) {
             throw new EntidadInvalidaException("Adjunta la imagen de tu firma.");
         }
-        if (archivo.getSize() > 2L * 1024 * 1024) {
-            throw new EntidadInvalidaException("La imagen de la firma no puede superar 2MB.");
+        if (archivo.getSize() > 10L * 1024 * 1024) {
+            throw new EntidadInvalidaException("La imagen de la firma no puede superar 10MB.");
         }
         String tipo = archivo.getContentType();
         if (tipo == null || !(tipo.equals("image/png") || tipo.equals("image/jpeg"))) {
