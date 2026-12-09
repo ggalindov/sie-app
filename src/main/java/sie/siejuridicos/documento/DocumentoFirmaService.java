@@ -144,7 +144,7 @@ public class DocumentoFirmaService {
     // riesgo de firmarlos dos veces. Retorna true si el documento avanzó a FIRMADO_STAFF.
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean intentarFirmarYSellar(DocumentoFirma documento) {
-        if (!DocumentoFirma.ESTADO_DOC_EMITIDO.equals(documento.getEstadoDocumento())) {
+        if (!DocumentoFirma.ESTADO_DOC_EMITIDO.equals(documento.getEstadoDocumento()) || documento.isArchivado()) {
             return false;
         }
         List<DocumentoFirmante> todos = documentoFirmanteRepository.findByDocumentoIdOrderByOrdenAsc(documento.getId());

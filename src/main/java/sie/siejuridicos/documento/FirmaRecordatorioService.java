@@ -77,7 +77,9 @@ public class FirmaRecordatorioService {
     @Transactional
     public boolean procesarDocumento(UUID documentoId, LocalDateTime ahora) {
         DocumentoFirma documento = documentoFirmaRepository.findById(documentoId).orElse(null);
-        if (documento == null || !DocumentoFirma.ESTADO_DOC_EN_FIRMA_PARTES.equals(documento.getEstadoDocumento())) {
+        if (documento == null || !DocumentoFirma.ESTADO_DOC_EN_FIRMA_PARTES.equals(documento.getEstadoDocumento())
+                || documento.isArchivado()) {
+            // Archivado = proceso interrumpido: sin recordatorios y sin que corra el plazo de vencimiento.
             return false;
         }
         List<DocumentoFirmante> firmantes = documentoFirmanteRepository.findByDocumentoIdOrderByOrdenAsc(documentoId);

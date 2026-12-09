@@ -80,6 +80,7 @@ public class SignerTokenService {
     public DocumentoFirmante resolverParaConsulta(String tokenPlano) {
         DocumentoFirmante firmante = documentoFirmanteRepository.findByTokenHash(hash(tokenPlano))
                 .orElseThrow(() -> new TokenFirmaInvalidoException("El enlace de firma no es válido."));
+        verificarNoArchivado(firmante);
         if (DocumentoFirmante.ESTADO_FIRMADO.equals(firmante.getEstado())
                 || DocumentoFirmante.ESTADO_RECHAZADO.equals(firmante.getEstado())) {
             return firmante;
@@ -87,9 +88,19 @@ public class SignerTokenService {
         return resolver(tokenPlano);
     }
 
+    // Un documento archivado queda en pausa: ni se firma ni se descarga ni se consulta con ningún
+    // enlace hasta que gerencia lo desarchive.
+    private void verificarNoArchivado(DocumentoFirmante firmante) {
+        if (firmante.getDocumento().isArchivado()) {
+            throw new TokenFirmaInvalidoException(
+                    "Este documento está archivado y su enlace está en pausa. Comunícate con SIE Jurídicos.");
+        }
+    }
+
     public DocumentoFirmante resolver(String tokenPlano) {
         DocumentoFirmante firmante = documentoFirmanteRepository.findByTokenHash(hash(tokenPlano))
                 .orElseThrow(() -> new TokenFirmaInvalidoException("El enlace de firma no es válido."));
+        verificarNoArchivado(firmante);
         if (DocumentoFirmante.ESTADO_REVOCADO.equals(firmante.getEstado())
                 || DocumentoFirmante.ESTADO_EXPIRADO.equals(firmante.getEstado())) {
             throw new TokenFirmaInvalidoException("El enlace de firma ya no está vigente. Solicita que te reenvíen uno nuevo.");

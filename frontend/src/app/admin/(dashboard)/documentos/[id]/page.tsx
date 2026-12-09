@@ -3,7 +3,13 @@
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { DownloadSimple, ShieldCheck, ShieldWarning, Certificate, Prohibit, Trash, PaperPlaneTilt } from "@phosphor-icons/react";
+import { DownloadSimple, ShieldCheck, ShieldWarning, Certificate, Prohibit, Trash, PaperPlaneTilt, Archive, ArrowUUpLeft } from "@phosphor-icons/react";
+import {
+  textoConfirmarArchivar,
+  textoConfirmarDesarchivar,
+  resultadoArchivar,
+  resultadoDesarchivar,
+} from "@/lib/archivado-documento";
 import {
   obtenerSeguimientoDocumento,
   descargarDocumentoFirma,
@@ -16,6 +22,8 @@ import {
   cancelarDocumentoFirma,
   eliminarDocumentoFirma,
   reenviarEnlaceFirma,
+  archivarDocumentoFirma,
+  desarchivarDocumentoFirma,
   obtenerFirmaFirmante,
   ApiError,
   type DocumentoSeguimiento,
@@ -72,6 +80,7 @@ export default function DocumentoDetallePage() {
   const [cancelando, setCancelando] = useState(false);
   const [eliminando, setEliminando] = useState(false);
   const [reenviando, setReenviando] = useState(false);
+  const [archivando, setArchivando] = useState(false);
 
   useEffect(() => {
     cargar();
@@ -109,6 +118,26 @@ export default function DocumentoDetallePage() {
       toast.error(err instanceof ApiError ? err.message : "No se pudo reenviar el enlace.");
     } finally {
       setReenviando(false);
+    }
+  }
+
+  async function onArchivar() {
+    if (!datos) return;
+    const archivar = !datos.archivado;
+    const mensaje = archivar
+      ? textoConfirmarArchivar(datos.estadoDocumento, datos.nombre)
+      : textoConfirmarDesarchivar(datos.estadoDocumento, datos.nombre);
+    if (!window.confirm(mensaje)) return;
+    setArchivando(true);
+    try {
+      await (archivar ? archivarDocumentoFirma(datos.documentoId) : desarchivarDocumentoFirma(datos.documentoId));
+      const r = archivar ? resultadoArchivar(datos.estadoDocumento) : resultadoDesarchivar(datos.estadoDocumento);
+      toast.success(r.titulo, { description: r.detalle });
+      cargar();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "No se pudo completar la acción.");
+    } finally {
+      setArchivando(false);
     }
   }
 
@@ -164,6 +193,7 @@ export default function DocumentoDetallePage() {
   const enTurno = datos.firmantes.find((f) => f.estado !== "FIRMADO");
   const firmanteReenviable =
     esAdminGeneral &&
+    !datos.archivado &&
     enTurno?.tipoFirmante === "PARTE" &&
     ((datos.estadoDocumento === "EN_FIRMA_PARTES" && ["NOTIFICADO", "OTP_VERIFICADO"].includes(enTurno.estado)) ||
       (datos.estadoDocumento === "ANULADO" && enTurno.estado === "EXPIRADO"))
@@ -179,6 +209,8 @@ export default function DocumentoDetallePage() {
           <div className="flex gap-2">
             <AdminButton
               variant="secondary"
+              disabled={datos.archivado}
+              title={datos.archivado ? "Archivado: desarchívalo para descargarlo" : undefined}
               onClick={() => descargarDocumentoFirma(datos.documentoId, datos.nombre, false).catch(() => toast.error("No se pudo descargar."))}
             >
               <DownloadSimple className="h-4 w-4" weight="bold" />
@@ -186,6 +218,8 @@ export default function DocumentoDetallePage() {
             </AdminButton>
             <AdminButton
               variant="ghost"
+              disabled={datos.archivado}
+              title={datos.archivado ? "Archivado: desarchívalo para descargarlo" : undefined}
               onClick={() =>
                 descargarCertificadoEvidencia(datos.documentoId, datos.nombre).catch(() => toast.error("No se pudo descargar."))
               }
@@ -193,6 +227,12 @@ export default function DocumentoDetallePage() {
               <Certificate className="h-4 w-4" weight="bold" />
               Certificado de evidencia
             </AdminButton>
+            {esAdminGeneral && (
+              <AdminButton variant="secondary" onClick={onArchivar} disabled={archivando}>
+                {datos.archivado ? <ArrowUUpLeft className="h-4 w-4" weight="bold" /> : <Archive className="h-4 w-4" weight="bold" />}
+                {archivando ? "Procesando..." : datos.archivado ? "Desarchivar" : "Archivar"}
+              </AdminButton>
+            )}
             {puedeCancelar && (
               <AdminButton variant="danger" onClick={onCancelar} disabled={cancelando}>
                 <Prohibit className="h-4 w-4" weight="bold" />
@@ -208,6 +248,26 @@ export default function DocumentoDetallePage() {
           </div>
         }
       />
+
+      {datos.archivado && (
+        <div className="mb-4 rounded-xl border border-gold/40 bg-gold-pale/30 px-4 py-3 text-sm text-ink">
+          <p className="flex items-center gap-2 font-semibold">
+            <Archive className="h-4 w-4" weight="bold" /> Este documento está archivado
+          </p>
+          <p className="mt-1 text-xs leading-relaxed text-ink-soft">
+            Mientras esté archivado no se puede descargar ni abrir, ni desde el panel ni con los enlaces de las partes.
+            {["ENCRIPTADO", "REMITIDO", "SELLADO", "ANULADO", "CANCELADO"].includes(datos.estadoDocumento)
+              ? " Su estado legal no cambió."
+              : " El proceso de firma está interrumpido: los enlaces enviados no funcionan y no se envían recordatorios."}{" "}
+            {esAdminGeneral
+              ? "Con «Desarchivar» vuelve a estar disponible" +
+                (["ENCRIPTADO", "REMITIDO", "SELLADO", "ANULADO", "CANCELADO"].includes(datos.estadoDocumento)
+                  ? "."
+                  : " y el proceso continúa con un enlace nuevo para quien le tocaba firmar.")
+              : "Solo gerencia puede desarchivarlo."}
+          </p>
+        </div>
+      )}
 
       <div className="mb-6 flex items-center gap-2">
         {datos.cadenaEventosIntegra ? (
@@ -240,7 +300,7 @@ export default function DocumentoDetallePage() {
                   {f.canalNotificacion ? ` · canal ${f.canalNotificacion === "EMAIL" ? "correo" : "WhatsApp"}` : ""}
                   {f.firmadoEn ? ` · firmado ${formatearFecha(f.firmadoEn)}` : ""}
                 </p>
-                <FirmaDelFirmante documentoId={datos.documentoId} firmante={f} />
+                <FirmaDelFirmante documentoId={datos.documentoId} firmante={f} archivado={datos.archivado} />
                 {f.id === firmanteReenviable && (
                   <AdminButton
                     variant="secondary"
@@ -381,10 +441,19 @@ function ResumenTrazabilidad({ firmantes }: { firmantes: DocumentoFirmanteSeguim
 
 // Muestra la firma que dejó el firmante (si ya firmó) y si subió la foto de verificación,
 // para dejar claro qué evidencia está y cuál falta.
-function FirmaDelFirmante({ documentoId, firmante }: { documentoId: string; firmante: DocumentoFirmanteSeguimiento }) {
+function FirmaDelFirmante({
+  documentoId,
+  firmante,
+  archivado,
+}: {
+  documentoId: string;
+  firmante: DocumentoFirmanteSeguimiento;
+  archivado: boolean;
+}) {
   const [url, setUrl] = useState<string | null>(null);
   const [error, setError] = useState(false);
-  const disponible = firmante.firmaImagenDisponible;
+  // Un documento archivado no se abre: tampoco se muestra la imagen de la firma.
+  const disponible = firmante.firmaImagenDisponible && !archivado;
 
   useEffect(() => {
     if (!disponible) return;

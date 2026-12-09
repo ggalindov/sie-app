@@ -53,6 +53,8 @@ public class DocumentoEvento {
     public static final String TIPO_PROCESO_EXPIRADO = "PROCESO_EXPIRADO";
     public static final String TIPO_PROCESO_ANULADO = "PROCESO_ANULADO";
     public static final String TIPO_PROCESO_CANCELADO = "PROCESO_CANCELADO";
+    public static final String TIPO_DOCUMENTO_ARCHIVADO = "DOCUMENTO_ARCHIVADO";
+    public static final String TIPO_DOCUMENTO_DESARCHIVADO = "DOCUMENTO_DESARCHIVADO";
 
     public static final String ACTOR_STAFF = "STAFF";
     public static final String ACTOR_PARTE = "PARTE";

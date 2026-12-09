@@ -3,6 +3,12 @@
 import Link from "next/link";
 import { useEffect, useState, type MouseEvent } from "react";
 import { toast } from "sonner";
+import {
+  textoConfirmarArchivar,
+  textoConfirmarDesarchivar,
+  resultadoArchivar,
+  resultadoDesarchivar,
+} from "@/lib/archivado-documento";
 import { Plus, FileText, ShieldCheck, WarningCircle, Trash, Archive, ArrowUUpLeft } from "@phosphor-icons/react";
 import {
   listarDocumentosFirma,
@@ -52,10 +58,6 @@ function tonoEstado(estado: EstadoDocumentoFirma): "neutral" | "gold" | "success
 // repite la vista de detalle (ver [id]/page.tsx, ESTADOS_ELIMINABLES): solo se puede
 // eliminar un documento que ya esté Cancelado o Anulado, nunca uno con firmantes activos.
 const ESTADOS_ELIMINABLES = ["ANULADO", "CANCELADO"];
-// Solo se archiva lo que ya terminó (el backend lo exige igual): un proceso con firmas
-// pendientes no se esconde del listado principal.
-const ESTADOS_ARCHIVABLES = ["ENCRIPTADO", "ANULADO", "CANCELADO"];
-
 const filtros: { label: string; estado?: EstadoDocumentoFirma }[] = [
   { label: "Todos" },
   { label: "Pendientes de firma staff", estado: "EMITIDO" },
@@ -78,13 +80,19 @@ export default function DocumentosPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filtroActivo, verArchivados]);
 
-  async function onArchivar(e: MouseEvent, id: string, archivar: boolean) {
+  async function onArchivar(e: MouseEvent, d: DocumentoFirmaListado, archivar: boolean) {
     e.preventDefault();
     e.stopPropagation();
+    const mensaje = archivar
+      ? textoConfirmarArchivar(d.estadoDocumento, d.nombre)
+      : textoConfirmarDesarchivar(d.estadoDocumento, d.nombre);
+    if (!window.confirm(mensaje)) return;
+    const id = d.id;
     setArchivandoId(id);
     try {
       await (archivar ? archivarDocumentoFirma(id) : desarchivarDocumentoFirma(id));
-      toast.success(archivar ? "Documento archivado." : "Documento devuelto al listado principal.");
+      const r = archivar ? resultadoArchivar(d.estadoDocumento) : resultadoDesarchivar(d.estadoDocumento);
+      toast.success(r.titulo, { description: r.detalle });
       // Sale de la vista actual: en la principal si se archivó, en archivados si se desarchivó.
       setDocumentos((actual) => actual?.filter((d) => d.id !== id) ?? actual);
     } catch (err) {
@@ -169,6 +177,17 @@ export default function DocumentosPage() {
         ))}
       </div>
 
+      {verArchivados && (
+        <div className="mb-4 rounded-xl border border-gold/40 bg-gold-pale/30 px-4 py-3 text-xs leading-relaxed text-ink">
+          <p className="font-semibold">Documentos archivados</p>
+          <p className="mt-0.5 text-ink-soft">
+            Mientras un documento esté archivado no se puede descargar ni abrir, ni desde el panel ni con los enlaces de las
+            partes. Los procesos de firma que estaban en curso quedaron interrumpidos. Si desarchivas un documento, vuelve a
+            estar disponible y, si estaba en proceso, la firma continúa.
+          </p>
+        </div>
+      )}
+
       {documentos === null ? (
         <AdminLoader />
       ) : documentos.length === 0 ? (
@@ -212,10 +231,10 @@ export default function DocumentosPage() {
                     </p>
                   </div>
                 </div>
-                {sesion?.rol === "ADMIN_GENERAL" && (verArchivados || ESTADOS_ARCHIVABLES.includes(d.estadoDocumento)) && (
+                {sesion?.rol === "ADMIN_GENERAL" && (
                   <button
                     type="button"
-                    onClick={(e) => onArchivar(e, d.id, !verArchivados)}
+                    onClick={(e) => onArchivar(e, d, !verArchivados)}
                     disabled={archivandoId === d.id}
                     aria-label={verArchivados ? "Desarchivar documento" : "Archivar documento"}
                     title={verArchivados ? "Desarchivar" : "Archivar"}

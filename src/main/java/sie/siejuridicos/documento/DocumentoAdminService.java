@@ -5,6 +5,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import sie.siejuridicos.caso.Caso;
 import sie.siejuridicos.caso.CasoRepository;
+import sie.siejuridicos.common.exception.ConflictoNegocioException;
 import sie.siejuridicos.common.exception.EntidadInvalidaException;
 import sie.siejuridicos.common.exception.RecursoNoEncontradoException;
 import sie.siejuridicos.crm.ClienteCrm;
@@ -47,6 +48,7 @@ public class DocumentoAdminService {
     private final ClienteCrmRepository clienteCrmRepository;
     private final CasoRepository casoRepository;
     private final EntityManager entityManager;
+    private final ReenvioEnlaceFirmaService reenvioEnlaceFirmaService;
 
     public DocumentoAdminService(DocumentoFirmaRepository documentoFirmaRepository,
                                   DocumentoFirmanteRepository documentoFirmanteRepository,
@@ -64,7 +66,9 @@ public class DocumentoAdminService {
                                   UsuarioInternoRepository usuarioInternoRepository,
                                   ClienteCrmRepository clienteCrmRepository,
                                   CasoRepository casoRepository,
-                                  EntityManager entityManager) {
+                                  EntityManager entityManager,
+                                  ReenvioEnlaceFirmaService reenvioEnlaceFirmaService) {
+        this.reenvioEnlaceFirmaService = reenvioEnlaceFirmaService;
         this.documentoFirmaRepository = documentoFirmaRepository;
         this.documentoFirmanteRepository = documentoFirmanteRepository;
         this.documentoEventoRepository = documentoEventoRepository;
@@ -222,25 +226,84 @@ public class DocumentoAdminService {
     // Imagen PNG de la firma manuscrita que dejó un firmante, para que el panel permita
     // revisar la trazabilidad (quién ya firmó y cómo quedó su firma). Valida que el
     // firmante pertenezca al documento pedido.
-    // Solo se archiva lo que ya terminó (completado, anulado o cancelado): un proceso en
-    // marcha con firmas pendientes no se puede esconder del listado principal.
+    // Archivar sirve para cualquier documento, en cualquier estado:
+    // - Firmado (completado): sigue siendo válido, pero mientras esté archivado no se puede
+    //   descargar ni abrir, ni desde el panel ni con los enlaces de las partes.
+    // - En proceso de firma: el proceso se interrumpe. Los enlaces dejan de funcionar y no se
+    //   envían recordatorios ni corre el plazo de vencimiento. Al desarchivar, continúa.
+    // - Anulado o cancelado: queda fuera del listado principal.
+    // No cambia el estado legal ni la evidencia, y cada acción queda en la línea de tiempo.
     @Transactional
-    public DocumentoFirmaListadoDto archivar(UUID documentoId) {
+    public DocumentoFirmaListadoDto archivar(UUID documentoId, Long staffId) {
         DocumentoFirma documento = obtener(documentoId);
-        if (!List.of(DocumentoFirma.ESTADO_DOC_ENCRIPTADO, DocumentoFirma.ESTADO_DOC_ANULADO,
-                DocumentoFirma.ESTADO_DOC_CANCELADO).contains(documento.getEstadoDocumento())) {
-            throw new EntidadInvalidaException(
-                    "Solo se pueden archivar documentos completados, anulados o cancelados. Este todavía está en proceso.");
+        if (documento.isArchivado()) {
+            return DocumentoFirmaListadoDto.from(documento);
+        }
+        UsuarioInterno staff = obtenerStaff(staffId);
+        String estado = documento.getEstadoDocumento();
+        String efecto;
+        if (List.of(DocumentoFirma.ESTADO_DOC_SELLADO, DocumentoFirma.ESTADO_DOC_REMITIDO,
+                DocumentoFirma.ESTADO_DOC_ENCRIPTADO).contains(estado)) {
+            efecto = "Documento firmado archivado: mientras esté archivado no se puede descargar ni acceder a él, "
+                    + "ni por el panel ni por los enlaces de las partes.";
+        } else if (List.of(DocumentoFirma.ESTADO_DOC_ANULADO, DocumentoFirma.ESTADO_DOC_CANCELADO).contains(estado)) {
+            efecto = "Documento " + estado + " archivado: sale del listado principal.";
+        } else {
+            efecto = "Proceso de firma interrumpido al archivar: los enlaces de las partes dejan de funcionar y "
+                    + "no se envían recordatorios. Al desarchivar, el proceso continúa.";
         }
         documento.archivar();
+        documentoTimelineService.registrarStaff(documento, DocumentoEvento.TIPO_DOCUMENTO_ARCHIVADO, staff,
+                "Archivado por " + staff.getNombre() + ". " + efecto);
         return DocumentoFirmaListadoDto.from(documento);
     }
 
+    // Al desarchivar un proceso en curso, continúa donde iba: se le reenvía un enlace nuevo a la
+    // parte a quien le tocaba firmar (el anterior pudo vencer o quedó invalidado) y el plazo
+    // de vencimiento vuelve a empezar. Un documento firmado vuelve a estar disponible.
     @Transactional
-    public DocumentoFirmaListadoDto desarchivar(UUID documentoId) {
+    public DocumentoFirmaListadoDto desarchivar(UUID documentoId, Long staffId) {
         DocumentoFirma documento = obtener(documentoId);
+        if (!documento.isArchivado()) {
+            return DocumentoFirmaListadoDto.from(documento);
+        }
+        UsuarioInterno staff = obtenerStaff(staffId);
         documento.desarchivar();
+        String estado = documento.getEstadoDocumento();
+        String detalle = "Desarchivado por " + staff.getNombre() + ".";
+        if (DocumentoFirma.ESTADO_DOC_EN_FIRMA_PARTES.equals(estado)) {
+            DocumentoFirmante enTurno = documentoFirmanteRepository.findByDocumentoIdOrderByOrdenAsc(documentoId).stream()
+                    .filter(f -> !f.estaResuelto()).findFirst().orElse(null);
+            if (enTurno != null && enTurno.esParteExterna()) {
+                try {
+                    reenvioEnlaceFirmaService.reenviar(documentoId, enTurno.getId(), staffId);
+                    detalle += " El proceso continúa: se envió un enlace nuevo a " + enTurno.getNombreCapturado() + ".";
+                } catch (ConflictoNegocioException ex) {
+                    detalle += " El proceso continúa; no se pudo reenviar el enlace automáticamente ("
+                            + ex.getMessage() + ") y se puede reenviar desde el detalle.";
+                }
+            }
+        } else if (DocumentoFirma.ESTADO_DOC_EMITIDO.equals(estado)) {
+            documentoFirmaService.intentarFirmarYSellar(documento);
+            detalle += " El proceso continúa.";
+        } else if (List.of(DocumentoFirma.ESTADO_DOC_SELLADO, DocumentoFirma.ESTADO_DOC_REMITIDO,
+                DocumentoFirma.ESTADO_DOC_ENCRIPTADO).contains(estado)) {
+            detalle += " El documento vuelve a estar disponible para descargar.";
+        }
+        documentoTimelineService.registrarStaff(documento, DocumentoEvento.TIPO_DOCUMENTO_DESARCHIVADO, staff, detalle);
         return DocumentoFirmaListadoDto.from(documento);
+    }
+
+    private UsuarioInterno obtenerStaff(Long staffId) {
+        return usuarioInternoRepository.findById(staffId)
+                .orElseThrow(() -> new RecursoNoEncontradoException("No se encontró el usuario autenticado."));
+    }
+
+    private void exigirNoArchivado(DocumentoFirma documento) {
+        if (documento.isArchivado()) {
+            throw new ConflictoNegocioException(
+                    "Este documento está archivado: desarchívalo para poder descargarlo o abrirlo.");
+        }
     }
 
     @Transactional(readOnly = true)
@@ -248,6 +311,7 @@ public class DocumentoAdminService {
         DocumentoFirmante firmante = documentoFirmanteRepository.findById(firmanteId)
                 .filter(f -> f.getDocumento().getId().equals(documentoId))
                 .orElseThrow(() -> new RecursoNoEncontradoException("No se encontró el firmante."));
+        exigirNoArchivado(firmante.getDocumento());
         byte[] imagen = firmante.getFirmaImagenPng();
         if (imagen == null || imagen.length == 0) {
             throw new RecursoNoEncontradoException("Este firmante todavía no tiene una firma registrada.");
@@ -258,6 +322,7 @@ public class DocumentoAdminService {
     @Transactional(readOnly = true)
     public byte[] descargar(UUID documentoId, boolean conHojaCierre) {
         DocumentoFirma documento = obtener(documentoId);
+        exigirNoArchivado(documento);
         byte[] contenido = envelopeEncryptionService.leerContenido(documento);
         if (!conHojaCierre) {
             return contenido;
@@ -267,6 +332,7 @@ public class DocumentoAdminService {
 
     @Transactional(readOnly = true)
     public byte[] certificadoEvidencia(UUID documentoId) {
+        exigirNoArchivado(obtener(documentoId));
         return evidenceCertificateService.generarConsolidadoPorDocumento(documentoId);
     }
 

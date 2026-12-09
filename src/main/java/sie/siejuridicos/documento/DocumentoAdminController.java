@@ -88,14 +88,16 @@ public class DocumentoAdminController {
 
     @PostMapping("/{id}/archivar")
     @PreAuthorize("hasRole('ADMIN_GENERAL')")
-    public ResponseEntity<DocumentoFirmaListadoDto> archivar(@PathVariable UUID id) {
-        return ResponseEntity.ok(documentoAdminService.archivar(id));
+    public ResponseEntity<DocumentoFirmaListadoDto> archivar(@PathVariable UUID id,
+                                                              @AuthenticationPrincipal UsuarioInternoPrincipal principal) {
+        return ResponseEntity.ok(documentoAdminService.archivar(id, principal.getId()));
     }
 
     @PostMapping("/{id}/desarchivar")
     @PreAuthorize("hasRole('ADMIN_GENERAL')")
-    public ResponseEntity<DocumentoFirmaListadoDto> desarchivar(@PathVariable UUID id) {
-        return ResponseEntity.ok(documentoAdminService.desarchivar(id));
+    public ResponseEntity<DocumentoFirmaListadoDto> desarchivar(@PathVariable UUID id,
+                                                                 @AuthenticationPrincipal UsuarioInternoPrincipal principal) {
+        return ResponseEntity.ok(documentoAdminService.desarchivar(id, principal.getId()));
     }
 
     @GetMapping("/{id}")

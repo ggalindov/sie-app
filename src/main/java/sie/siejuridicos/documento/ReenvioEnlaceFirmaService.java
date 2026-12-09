@@ -56,6 +56,9 @@ public class ReenvioEnlaceFirmaService {
     public void reenviar(UUID documentoId, UUID firmanteId, Long staffId) {
         DocumentoFirma documento = documentoFirmaRepository.bloquearPorId(documentoId)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Documento no encontrado."));
+        if (documento.isArchivado()) {
+            throw new ConflictoNegocioException("El documento está archivado: desarchívalo para continuar el proceso de firma.");
+        }
         List<DocumentoFirmante> firmantes = documentoFirmanteRepository.findByDocumentoIdOrderByOrdenAsc(documentoId);
         DocumentoFirmante firmante = firmantes.stream().filter(f -> f.getId().equals(firmanteId)).findFirst()
                 .orElseThrow(() -> new RecursoNoEncontradoException("Ese firmante no pertenece a este documento."));

@@ -3613,6 +3613,8 @@ export type DocumentoSeguimiento = {
 
   estadoIntegridad: EstadoIntegridadDocumento;
 
+  archivado: boolean;
+
   firmantes: DocumentoFirmanteSeguimiento[];
 
   eventos: DocumentoEventoSeguimiento[];

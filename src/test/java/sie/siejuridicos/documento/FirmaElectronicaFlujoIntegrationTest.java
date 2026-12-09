@@ -177,20 +177,67 @@ class FirmaElectronicaFlujoIntegrationTest {
     }
 
     @Test
-    void soloSeArchivaLoTerminadoYSePuedeVerYDesarchivar() throws Exception {
+    void archivarUnProcesoEnCursoLoInterrumpeYAlDesarchivarContinua() throws Exception {
         UUID documento = emitir("4040404040");
-        // En proceso (con firmas pendientes): no se esconde del listado principal.
-        assertThrows(EntidadInvalidaException.class, () -> documentoAdminService.archivar(documento));
+        String tokenViejo = TOKENS.get(documento);
 
-        documentoAdminService.cancelar(documento, "prueba", gerenteId);
-        assertTrue(documentoAdminService.archivar(documento).archivado());
+        assertTrue(documentoAdminService.archivar(documento, gerenteId).archivado());
+        // Se interrumpe, pero no se anula: sigue en firma de partes.
+        assertEquals("EN_FIRMA_PARTES", estadoDocumento(documento));
+        assertThrows(TokenFirmaInvalidoException.class, () -> publicSignatureService.resumen(tokenViejo));
+        assertThrows(TokenFirmaInvalidoException.class,
+                () -> publicSignatureService.verificarIdentidad(tokenViejo, "4040404040", "1.1.1.1", "Mobi"));
+        // Sin recordatorios y sin que corra el plazo de vencimiento mientras está archivado.
+        assertFalse(recordatorios.procesarDocumento(documento, java.time.LocalDateTime.now().plusDays(60)));
+        assertEquals("EN_FIRMA_PARTES", estadoDocumento(documento));
+        // No se puede reenviar el enlace de un documento archivado.
+        UUID parte = UUID.fromString(documentoAdminService.seguimiento(documento).firmantes().stream()
+                .filter(f -> "PARTE".equals(f.tipoFirmante())).findFirst().orElseThrow().id());
+        assertThrows(sie.siejuridicos.common.exception.ConflictoNegocioException.class,
+                () -> reenvio.reenviar(documento, parte, gerenteId));
+
         String id = documento.toString();
         assertTrue(documentoAdminService.listar(null, false).stream().noneMatch(d -> d.id().equals(id)));
         assertTrue(documentoAdminService.listar(null, true).stream().anyMatch(d -> d.id().equals(id)));
-        assertTrue(documentoAdminService.listar("CANCELADO", true).stream().anyMatch(d -> d.id().equals(id)));
+        var seguimiento = documentoAdminService.seguimiento(documento);
+        assertTrue(seguimiento.archivado());
+        assertTrue(seguimiento.eventos().stream().anyMatch(e -> "DOCUMENTO_ARCHIVADO".equals(e.tipoEvento())));
 
-        assertFalse(documentoAdminService.desarchivar(documento).archivado());
-        assertTrue(documentoAdminService.listar(null, false).stream().anyMatch(d -> d.id().equals(id)));
+        // Al desarchivar, continúa: la parte recibe un enlace nuevo y el anterior queda sin efecto.
+        assertFalse(documentoAdminService.desarchivar(documento, gerenteId).archivado());
+        String tokenNuevo = TOKENS.get(documento);
+        assertTrue(!tokenViejo.equals(tokenNuevo));
+        assertThrows(TokenFirmaInvalidoException.class, () -> publicSignatureService.resumen(tokenViejo));
+        assertTrue(publicSignatureService.resumen(tokenNuevo) != null);
+        assertTrue(documentoAdminService.seguimiento(documento).eventos().stream()
+                .anyMatch(e -> "DOCUMENTO_DESARCHIVADO".equals(e.tipoEvento())));
+        firmarCompleto(documento, "4040404040");
+        assertEquals("ENCRIPTADO", estadoDocumento(documento));
+    }
+
+    @Test
+    void unDocumentoFirmadoArchivadoNoSePuedeDescargarNiAbrirHastaDesarchivarlo() throws Exception {
+        UUID documento = emitir("5050505050");
+        String token = TOKENS.get(documento);
+        firmarCompleto(documento, "5050505050");
+        assertEquals("ENCRIPTADO", estadoDocumento(documento));
+        assertTrue(documentoAdminService.descargar(documento, false).length > 0);
+        UUID parte = UUID.fromString(documentoAdminService.seguimiento(documento).firmantes().stream()
+                .filter(f -> "PARTE".equals(f.tipoFirmante())).findFirst().orElseThrow().id());
+
+        documentoAdminService.archivar(documento, gerenteId);
+        var conflicto = sie.siejuridicos.common.exception.ConflictoNegocioException.class;
+        assertThrows(conflicto, () -> documentoAdminService.descargar(documento, false));
+        assertThrows(conflicto, () -> documentoAdminService.certificadoEvidencia(documento));
+        assertThrows(conflicto, () -> documentoAdminService.firmaDeFirmante(documento, parte));
+        assertThrows(TokenFirmaInvalidoException.class, () -> publicSignatureService.documentoFinal(token, "1.1.1.1", "Mobi"));
+        assertThrows(TokenFirmaInvalidoException.class, () -> publicSignatureService.resumen(token));
+        // Sigue siendo válido: su estado legal no cambia.
+        assertEquals("ENCRIPTADO", estadoDocumento(documento));
+
+        documentoAdminService.desarchivar(documento, gerenteId);
+        assertTrue(documentoAdminService.descargar(documento, false).length > 0);
+        assertTrue(publicSignatureService.documentoFinal(token, "1.1.1.1", "Mobi").contenido().length > 0);
     }
 
     @Test
