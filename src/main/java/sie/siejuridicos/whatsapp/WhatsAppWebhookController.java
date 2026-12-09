@@ -191,30 +191,31 @@ public class WhatsAppWebhookController {
         }
     }
 
+    // Solo se da por "Sí" o "No" una respuesta que lo diga claramente: un "Sí" marca el pago del
+    // mes. Cualquier otro texto ("saludos", "solicito plazo", una pregunta) se guarda tal cual
+    // para que lo lea una persona.
     static String interpretarRespuesta(String textoBoton) {
         if (textoBoton == null) {
             return "";
         }
-        String normalizado = textoBoton.strip().toLowerCase(Locale.ROOT);
-        // Primero descartamos negaciones explícitas para evitar falsos positivos con palabras compuestas
-        if (normalizado.startsWith("n") || normalizado.equals("no")
-                || normalizado.contains("no acept") || normalizado.contains("no pag")
-                || normalizado.contains("no he") || normalizado.contains("aun no")
-                || normalizado.contains("aún no") || normalizado.contains("todavia no")
-                || normalizado.contains("todavía no") || normalizado.contains("pendiente")
-                || normalizado.contains("rechaz") || normalizado.contains("después")
-                || normalizado.contains("despues")) {
+        String normalizado = java.text.Normalizer.normalize(textoBoton, java.text.Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "").toLowerCase(Locale.ROOT)
+                .replaceAll("[^a-z0-9?]+", " ").strip();
+        if (NEGACION.matcher(normalizado).find()) {
             return "No";
         }
-        if (normalizado.startsWith("s") || normalizado.equals("si") || normalizado.equals("sí")
-                || normalizado.contains("pague") || normalizado.contains("pagué")
-                || normalizado.contains("pagado") || normalizado.contains("listo")
-                || normalizado.contains("ya pag") || normalizado.equals("yes")
-                || normalizado.contains("acept") || normalizado.contains("confirmo")
-                || normalizado.contains("confirmar") || normalizado.contains("de acuerdo")
-                || normalizado.contains("ok") || normalizado.contains("dale")) {
+        if (!normalizado.contains("?") && AFIRMACION.matcher(normalizado).matches()) {
             return "Sí";
         }
         return textoBoton.strip();
     }
+
+    private static final java.util.regex.Pattern NEGACION = java.util.regex.Pattern.compile(
+            "^no\\b|\\b(aun no|todavia no|no he|no pague|no puedo|no he podido|no acepto|rechazo|pendiente)\\b");
+
+    // La respuesta COMPLETA debe ser una afirmación (más cortesías), no solo contenerla.
+    private static final java.util.regex.Pattern AFIRMACION = java.util.regex.Pattern.compile(
+            "(?:(?:si|ya|ok|okay|yes|claro|listo|dale|confirmo|confirmado|acepto|aceptado|de acuerdo|pague|pagado|"
+                    + "ya pague|ya esta pago|realizado|hecho|senor|senora|gracias|buenos dias|buenas tardes|buenas noches|"
+                    + "buen dia|hola|el pago|lo hice|hoy|ayer)(?: |$))+");
 }

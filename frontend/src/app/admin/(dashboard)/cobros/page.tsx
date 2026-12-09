@@ -340,10 +340,9 @@ export default function CobrosAdminPage() {
           <div className="text-sm text-red-900">
             <p className="font-semibold">El sistema nunca ha recibido una respuesta automática real de WhatsApp.</p>
             <p className="mt-1 text-red-800/90">
-              Los clientes pueden estar respondiendo Sí/No por WhatsApp sin que esto llegue a reflejarse aquí. Esto
-              casi siempre significa que el webhook no está suscrito correctamente en el Meta Business Manager
-              (Configuración → Webhooks → campo &quot;messages&quot;), no un error de este sistema. Verifica esa
-              configuración con quien administre la cuenta de WhatsApp Business de la firma.
+              Los clientes pueden estar respondiendo Sí/No por WhatsApp sin que esto llegue a reflejarse aquí. Revisa
+              dos cosas en Meta: que el webhook de la app tenga activo el campo &quot;messages&quot; y que la cuenta de
+              WhatsApp Business esté suscrita a la app (subscribed_apps). Sin la segunda, Meta no entrega nada.
             </p>
           </div>
         </div>
