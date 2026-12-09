@@ -3,7 +3,15 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { CheckCircle, UploadSimple } from "@phosphor-icons/react";
-import { cambiarContrasena, consultarMiFirma, subirMiFirma, ApiError } from "@/lib/admin-api";
+import {
+  cambiarContrasena,
+  consultarMiFirma,
+  subirMiFirma,
+  obtenerImagenMiFirma,
+  ajustarMiFirma,
+  ApiError,
+  type EstadoMiFirma,
+} from "@/lib/admin-api";
 import { useAuth } from "@/lib/auth-context";
 import { AdminPageHeader, AdminCard, AdminButton } from "@/components/admin/ui";
 import { PasswordInput } from "@/components/admin/password-input";
@@ -19,10 +27,16 @@ export default function PerfilPage() {
   const [tieneFirma, setTieneFirma] = useState<boolean | null>(null);
   const [firmaPng, setFirmaPng] = useState<Blob | null>(null);
   const [subiendoFirma, setSubiendoFirma] = useState(false);
+  const [estadoFirma, setEstadoFirma] = useState<EstadoMiFirma | null>(null);
+  // Cambia cada vez que se guarda o ajusta la firma, para volver a pedir la imagen.
+  const [versionFirma, setVersionFirma] = useState(0);
 
   useEffect(() => {
     consultarMiFirma()
-      .then((r) => setTieneFirma(r.tieneFirma))
+      .then((r) => {
+        setTieneFirma(r.tieneFirma);
+        setEstadoFirma(r);
+      })
       .catch(() => setTieneFirma(false));
   }, []);
 
@@ -36,6 +50,8 @@ export default function PerfilPage() {
       await subirMiFirma(new File([firmaPng], "firma.png", { type: "image/png" }));
       toast.success("Firma guardada. El motor de firma la usará automáticamente en tus documentos pendientes.");
       setTieneFirma(true);
+      setVersionFirma((v) => v + 1);
+      consultarMiFirma().then(setEstadoFirma).catch(() => undefined);
       setFirmaPng(null);
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "No se pudo guardar la firma.");
@@ -50,6 +66,8 @@ export default function PerfilPage() {
       await subirMiFirma(archivo);
       toast.success("Firma guardada. El motor de firma la usará automáticamente en tus documentos pendientes.");
       setTieneFirma(true);
+      setVersionFirma((v) => v + 1);
+      consultarMiFirma().then(setEstadoFirma).catch(() => undefined);
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "No se pudo guardar la firma.");
     } finally {
@@ -109,6 +127,19 @@ export default function PerfilPage() {
 
         {tieneFirma === null ? null : (
           <div className="mt-4 space-y-3">
+            {tieneFirma && estadoFirma && (
+              <FirmaGuardada
+                estado={estadoFirma}
+                version={versionFirma}
+                onAjustada={() => {
+                  setVersionFirma((v) => v + 1);
+                  consultarMiFirma().then(setEstadoFirma).catch(() => undefined);
+                }}
+              />
+            )}
+            <p className="text-xs font-medium text-ink-soft">
+              {tieneFirma ? "Reemplazar por una nueva firma" : "Dibuja tu firma"}
+            </p>
             <SignatureCanvas onCambio={(png) => setFirmaPng(png)} />
             <div className="flex flex-wrap items-center gap-3">
               <AdminButton onClick={onSubirFirmaDibujada} disabled={subiendoFirma || !firmaPng}>
@@ -175,6 +206,102 @@ export default function PerfilPage() {
           </AdminButton>
         </form>
       </AdminCard>
+    </div>
+  );
+}
+
+// Muestra la firma que quedó guardada y deja ajustar su tamaño con vista previa en vivo.
+// 100% = el trazo llena el marco con su margen estándar; el servidor no deja pasar del
+// máximo para que el trazo nunca se corte.
+function FirmaGuardada({ estado, version, onAjustada }: { estado: EstadoMiFirma; version: number; onAjustada: () => void }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [error, setError] = useState(false);
+  const [zoom, setZoom] = useState(estado.zoom);
+  const [guardando, setGuardando] = useState(false);
+
+  useEffect(() => {
+    let cancelado = false;
+    let creada: string | null = null;
+    obtenerImagenMiFirma()
+      .then((u) => {
+        if (cancelado) URL.revokeObjectURL(u);
+        else {
+          creada = u;
+          setUrl(u);
+          setError(false);
+        }
+      })
+      .catch(() => !cancelado && setError(true));
+    return () => {
+      cancelado = true;
+      if (creada) URL.revokeObjectURL(creada);
+    };
+  }, [version]);
+
+  useEffect(() => setZoom(estado.zoom), [estado.zoom]);
+
+  const cambio = Math.abs(zoom - estado.zoom) > 0.005;
+
+  async function guardar() {
+    setGuardando(true);
+    try {
+      await ajustarMiFirma(Number(zoom.toFixed(2)));
+      toast.success("Tamaño de la firma ajustado.");
+      onAjustada();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "No se pudo ajustar la firma.");
+    } finally {
+      setGuardando(false);
+    }
+  }
+
+  return (
+    <div className="rounded-xl border border-line bg-surface p-4">
+      <p className="text-xs font-medium text-ink-soft">Tu firma guardada</p>
+      <div
+        className="relative mt-2 w-full max-w-md overflow-hidden rounded-lg border border-line bg-white"
+        style={{ aspectRatio: "640 / 240" }}
+      >
+        {url ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={url}
+            alt="Firma guardada"
+            className="absolute inset-0 h-full w-full object-contain transition-transform duration-150"
+            style={{ transform: `scale(${zoom / estado.zoom})` }}
+          />
+        ) : (
+          <p className="absolute inset-0 flex items-center justify-center text-xs text-ink-soft">
+            {error ? "No se pudo cargar la firma." : "Cargando firma..."}
+          </p>
+        )}
+      </div>
+      <div className="mt-3 flex max-w-md items-center gap-3">
+        <label htmlFor="tamano-firma" className="text-xs font-medium text-ink">
+          Tamaño
+        </label>
+        <input
+          id="tamano-firma"
+          type="range"
+          min={estado.zoomMinimo}
+          max={estado.zoomMaximo}
+          step={0.05}
+          value={zoom}
+          onChange={(e) => setZoom(Number(e.target.value))}
+          className="flex-1 accent-[var(--color-gold-deep)]"
+        />
+        <span className="w-12 text-right text-xs tabular-nums text-ink-soft">{Math.round(zoom * 100)}%</span>
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        <AdminButton onClick={guardar} disabled={guardando || !cambio}>
+          {guardando ? "Guardando..." : "Guardar tamaño"}
+        </AdminButton>
+        {cambio && (
+          <button type="button" onClick={() => setZoom(estado.zoom)} className="text-xs font-medium text-ink-soft hover:text-ink">
+            Deshacer
+          </button>
+        )}
+      </div>
     </div>
   );
 }

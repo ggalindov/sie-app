@@ -159,6 +159,44 @@ public class AuthService {
         eventPublisher.publishEvent(new FirmaStaffActualizadaEvent(usuarioId));
     }
 
+    // Tamaño máximo con el que el trazo todavía cabe completo en el marco (sin recortarse).
+    public static final float ZOOM_FIRMA_MINIMO = 0.5f;
+    public static final float ZOOM_FIRMA_MAXIMO = 1.25f;
+
+    // Ajusta el tamaño de la firma ya guardada sin volver a subirla. Los documentos que ya
+    // se firmaron conservan la copia que se estampó en su momento.
+    @Transactional
+    public void ajustarFirma(Long usuarioId, float zoom) {
+        UsuarioInterno usuario = usuarioInternoRepository.findById(usuarioId)
+                .orElseThrow(() -> new RecursoNoEncontradoException("No existe el usuario con id " + usuarioId));
+        if (usuario.getFirmaPng() == null) {
+            throw new EntidadInvalidaException("Primero guarda tu firma para poder ajustarla.");
+        }
+        if (Float.isNaN(zoom) || Float.isInfinite(zoom)) {
+            throw new EntidadInvalidaException("El tamaño de la firma no es válido.");
+        }
+        float acotado = Math.max(ZOOM_FIRMA_MINIMO, Math.min(ZOOM_FIRMA_MAXIMO, zoom));
+        byte[] ajustada = sie.siejuridicos.documento.pdf.SignatureImageProcessor
+                .recortarYEscalar(usuario.getFirmaPng(), acotado, 640, 240);
+        usuario.actualizarFirma(ajustada, "image/png");
+        usuarioInternoRepository.save(usuario);
+    }
+
+    @Transactional(readOnly = true)
+    public byte[] imagenFirma(Long usuarioId) {
+        byte[] firma = usuarioInternoRepository.findById(usuarioId).map(UsuarioInterno::getFirmaPng).orElse(null);
+        if (firma == null) {
+            throw new RecursoNoEncontradoException("Todavía no has guardado tu firma.");
+        }
+        return firma;
+    }
+
+    @Transactional(readOnly = true)
+    public float zoomFirma(Long usuarioId) {
+        byte[] firma = usuarioInternoRepository.findById(usuarioId).map(UsuarioInterno::getFirmaPng).orElse(null);
+        return firma == null ? 1.0f : sie.siejuridicos.documento.pdf.SignatureImageProcessor.zoomActual(firma, 640, 240);
+    }
+
     private static boolean esImagenDecodificable(byte[] datos) {
         if (datos == null || datos.length == 0) {
             return false;

@@ -64,6 +64,24 @@ public final class SignatureImageProcessor {
         }
     }
 
+    // Zoom con el que quedó una firma ya normalizada: 1.0 = el trazo llena el marco con su
+    // margen estándar. Se deduce del propio trazo (recortarYEscalar lo dejó a escala
+    // base * zoom), así un ajuste posterior parte de lo que realmente se ve.
+    public static float zoomActual(byte[] png, int anchoLienzo, int altoLienzo) {
+        try {
+            BufferedImage imagen = ImageIO.read(new ByteArrayInputStream(png));
+            Rectangle caja = imagen == null ? null : detectarCajaContenido(imagen);
+            if (caja == null) {
+                return 1.0f;
+            }
+            float zoom = Math.max(caja.width / (anchoLienzo * (1 - 2 * PADDING_FRACCION)),
+                    caja.height / (altoLienzo * (1 - 2 * PADDING_FRACCION)));
+            return Math.max(ZOOM_MINIMO, Math.min(ZOOM_MAXIMO, zoom));
+        } catch (Exception ex) {
+            return 1.0f;
+        }
+    }
+
     // null si la imagen está completamente en blanco/transparente (nada que recortar).
     private static Rectangle detectarCajaContenido(BufferedImage imagen) {
         int minX = imagen.getWidth();

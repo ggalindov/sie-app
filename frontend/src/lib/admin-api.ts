@@ -3434,13 +3434,32 @@ export function eliminarTarea(id: number): Promise<void> {
 
 
 
-export function consultarMiFirma(): Promise<{ tieneFirma: boolean }> {
+export type EstadoMiFirma = { tieneFirma: boolean; zoom: number; zoomMinimo: number; zoomMaximo: number };
 
-  return pedido<{ tieneFirma: boolean }>("/api/auth/firma");
+export function consultarMiFirma(): Promise<EstadoMiFirma> {
+
+  return pedido<EstadoMiFirma>("/api/auth/firma");
 
 }
 
 
+
+// La firma guardada como URL local (el endpoint exige el token). Liberar con URL.revokeObjectURL.
+export async function obtenerImagenMiFirma(): Promise<string> {
+  const token = obtenerToken();
+  const res = await fetch(`${API_URL}/api/auth/firma/imagen`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (!res.ok) {
+    throw new ApiError(await parseErrorMessage(res), res.status);
+  }
+  return URL.createObjectURL(await res.blob());
+}
+
+// Cambia el tamaño de la firma ya guardada sin volver a subirla.
+export function ajustarMiFirma(zoom: number): Promise<void> {
+  return pedido<void>(`/api/auth/firma/ajustar?zoom=${zoom}`, { method: "POST" });
+}
 
 export async function subirMiFirma(archivo: File): Promise<void> {
 

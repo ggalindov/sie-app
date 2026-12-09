@@ -86,6 +86,7 @@ class FirmaElectronicaFlujoIntegrationTest {
     @Autowired private FirmaRecordatorioService recordatorios;
 
     private Long gerenteId;
+    @Autowired private sie.siejuridicos.usuario.AuthService authService;
 
     @BeforeEach
     void gerenteConFirma() throws Exception {
@@ -190,6 +191,23 @@ class FirmaElectronicaFlujoIntegrationTest {
 
         assertFalse(documentoAdminService.desarchivar(documento).archivado());
         assertTrue(documentoAdminService.listar(null, false).stream().anyMatch(d -> d.id().equals(id)));
+    }
+
+    @Test
+    void laFirmaPropiaSeVeYSuTamanoSePuedeAjustar() throws Exception {
+        authService.actualizarFirma(gerenteId, png(), "image/png");
+        assertTrue(authService.imagenFirma(gerenteId).length > 0);
+        assertEquals(1.0f, authService.zoomFirma(gerenteId), 0.05f);
+
+        authService.ajustarFirma(gerenteId, 0.6f);
+        assertEquals(0.6f, authService.zoomFirma(gerenteId), 0.05f);
+        // Se puede volver a agrandar partiendo de lo ya guardado, sin acumular pérdida.
+        authService.ajustarFirma(gerenteId, 1.0f);
+        assertEquals(1.0f, authService.zoomFirma(gerenteId), 0.05f);
+        // Pasarse del máximo se acota para que el trazo no se corte.
+        authService.ajustarFirma(gerenteId, 5f);
+        assertEquals(1.25f, authService.zoomFirma(gerenteId), 0.05f);
+        assertThrows(EntidadInvalidaException.class, () -> authService.ajustarFirma(gerenteId, Float.NaN));
     }
 
     @Test

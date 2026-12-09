@@ -1,6 +1,8 @@
 package sie.siejuridicos.usuario;
 
 import jakarta.validation.Valid;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -72,7 +74,28 @@ public class AuthController {
     // guardada -- sin esto, cada usuario vería el formulario de carga vacío incluso
     // después de haber subido su firma en una sesión anterior.
     @GetMapping("/firma")
-    public ResponseEntity<Map<String, Boolean>> consultarFirma(@AuthenticationPrincipal UsuarioInternoPrincipal principal) {
-        return ResponseEntity.ok(Map.of("tieneFirma", authService.tieneFirma(principal.getId())));
+    public ResponseEntity<Map<String, Object>> consultarFirma(@AuthenticationPrincipal UsuarioInternoPrincipal principal) {
+        boolean tiene = authService.tieneFirma(principal.getId());
+        return ResponseEntity.ok(Map.of("tieneFirma", tiene,
+                "zoom", tiene ? authService.zoomFirma(principal.getId()) : 1.0f,
+                "zoomMinimo", AuthService.ZOOM_FIRMA_MINIMO,
+                "zoomMaximo", AuthService.ZOOM_FIRMA_MAXIMO));
+    }
+
+    // La firma guardada, para mostrarla en "Mi firma" (solo la del propio usuario).
+    @GetMapping("/firma/imagen")
+    public ResponseEntity<byte[]> imagenFirma(@AuthenticationPrincipal UsuarioInternoPrincipal principal) {
+        return ResponseEntity.ok()
+                .contentType(MediaType.IMAGE_PNG)
+                .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
+                .body(authService.imagenFirma(principal.getId()));
+    }
+
+    // Cambia el tamaño de la firma ya guardada (1.0 = llena el marco con su margen estándar).
+    @PostMapping("/firma/ajustar")
+    public ResponseEntity<Void> ajustarFirma(@AuthenticationPrincipal UsuarioInternoPrincipal principal,
+                                              @RequestParam("zoom") float zoom) {
+        authService.ajustarFirma(principal.getId(), zoom);
+        return ResponseEntity.noContent().build();
     }
 }
