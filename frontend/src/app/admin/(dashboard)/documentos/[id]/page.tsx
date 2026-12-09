@@ -16,9 +16,11 @@ import {
   cancelarDocumentoFirma,
   eliminarDocumentoFirma,
   reenviarEnlaceFirma,
+  obtenerFirmaFirmante,
   ApiError,
   type DocumentoSeguimiento,
   type DocumentoCambioSolicitud,
+  type DocumentoFirmanteSeguimiento,
   type TipoAccionCambioDocumento,
 } from "@/lib/admin-api";
 import { AdminPageHeader, AdminButton, AdminCard, Badge, AdminLoader } from "@/components/admin/ui";
@@ -223,6 +225,7 @@ export default function DocumentoDetallePage() {
       <div className="grid gap-6 lg:grid-cols-2">
         <AdminCard accent>
           <h2 className="font-display text-lg text-ink">Firmantes</h2>
+          <ResumenTrazabilidad firmantes={datos.firmantes} />
           <div className="mt-4 space-y-3">
             {datos.firmantes.map((f) => (
               <div key={f.id} className="rounded-lg bg-ink/[0.03] px-4 py-3">
@@ -237,6 +240,7 @@ export default function DocumentoDetallePage() {
                   {f.canalNotificacion ? ` · canal ${f.canalNotificacion === "EMAIL" ? "correo" : "WhatsApp"}` : ""}
                   {f.firmadoEn ? ` · firmado ${formatearFecha(f.firmadoEn)}` : ""}
                 </p>
+                <FirmaDelFirmante documentoId={datos.documentoId} firmante={f} />
                 {f.id === firmanteReenviable && (
                   <AdminButton
                     variant="secondary"
@@ -343,6 +347,89 @@ export default function DocumentoDetallePage() {
           ))}
         </div>
       </AdminCard>
+    </div>
+  );
+}
+
+// Cuántas firmas faltan y de quién, para revisar la trazabilidad de un vistazo.
+function ResumenTrazabilidad({ firmantes }: { firmantes: DocumentoFirmanteSeguimiento[] }) {
+  const firmados = firmantes.filter((f) => f.estado === "FIRMADO").length;
+  const faltan = firmantes.filter((f) => f.estado !== "FIRMADO");
+  const completo = faltan.length === 0;
+  return (
+    <div
+      className={`mt-3 rounded-lg px-4 py-3 text-sm ring-1 ${
+        completo ? "bg-emerald-50 text-emerald-900 ring-emerald-200" : "bg-amber-50 text-amber-900 ring-amber-200"
+      }`}
+    >
+      <p className="font-medium">
+        {completo ? "Todas las firmas están completas" : `Faltan ${faltan.length} de ${firmantes.length} firmas`}{" "}
+        <span className="font-normal">({firmados} firmadas)</span>
+      </p>
+      {!completo && (
+        <ul className="mt-1 space-y-0.5 text-xs">
+          {faltan.map((f) => (
+            <li key={f.id}>
+              {f.orden}. {f.nombreCapturado} · {etiquetaEstadoFirmante[f.estado] ?? f.estado}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+// Muestra la firma que dejó el firmante (si ya firmó) y si subió la foto de verificación,
+// para dejar claro qué evidencia está y cuál falta.
+function FirmaDelFirmante({ documentoId, firmante }: { documentoId: string; firmante: DocumentoFirmanteSeguimiento }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [error, setError] = useState(false);
+  const disponible = firmante.firmaImagenDisponible;
+
+  useEffect(() => {
+    if (!disponible) return;
+    let cancelado = false;
+    let creada: string | null = null;
+    obtenerFirmaFirmante(documentoId, firmante.id)
+      .then((u) => {
+        if (cancelado) URL.revokeObjectURL(u);
+        else {
+          creada = u;
+          setUrl(u);
+        }
+      })
+      .catch(() => !cancelado && setError(true));
+    return () => {
+      cancelado = true;
+      if (creada) URL.revokeObjectURL(creada);
+    };
+  }, [documentoId, firmante.id, disponible]);
+
+  const evidencias = [
+    { etiqueta: "Firma", ok: firmante.firmaImagenDisponible },
+    { etiqueta: "Foto de verificación", ok: firmante.fotoVerificacionCapturada },
+    ...(firmante.tipoFirmante === "PARTE" ? [{ etiqueta: "Documento de identidad", ok: firmante.documentoIdentidadCapturado }] : []),
+  ];
+
+  return (
+    <div className="mt-2">
+      {disponible && (
+        <div className="rounded-md border border-line bg-white p-2">
+          {url ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={url} alt={`Firma de ${firmante.nombreCapturado}`} className="max-h-24 w-auto object-contain" />
+          ) : (
+            <p className="text-xs text-ink-soft">{error ? "No se pudo cargar la imagen de la firma." : "Cargando firma..."}</p>
+          )}
+        </div>
+      )}
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        {evidencias.map((e) => (
+          <Badge key={e.etiqueta} tone={e.ok ? "success" : "neutral"}>
+            {e.ok ? "✓" : "Falta"} {e.etiqueta}
+          </Badge>
+        ))}
+      </div>
     </div>
   );
 }

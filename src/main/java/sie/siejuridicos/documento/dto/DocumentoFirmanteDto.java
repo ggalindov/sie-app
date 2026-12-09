@@ -20,7 +20,10 @@ public record DocumentoFirmanteDto(
         BigDecimal geolocalizacionLon,
         boolean geolocalizacionRechazada,
         boolean documentoIdentidadCapturado,
-        LocalDateTime firmadoEn
+        LocalDateTime firmadoEn,
+        int orden,
+        boolean firmaImagenDisponible,
+        boolean fotoVerificacionCapturada
 ) {
     public static DocumentoFirmanteDto from(DocumentoFirmante firmante) {
         return new DocumentoFirmanteDto(
@@ -35,7 +38,10 @@ public record DocumentoFirmanteDto(
                 firmante.getGeolocalizacionLon(),
                 firmante.isGeolocalizacionRechazada(),
                 firmante.getDocumentoIdentidadImagen() != null,
-                firmante.getFirmadoEn()
+                firmante.getFirmadoEn(),
+                firmante.getOrden(),
+                firmante.getFirmaImagenPng() != null,
+                firmante.getFotoVerificacionHumana() != null
         );
     }
 }

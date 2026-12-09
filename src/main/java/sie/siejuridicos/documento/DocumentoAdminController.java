@@ -101,6 +101,14 @@ public class DocumentoAdminController {
                 .body(pdf);
     }
 
+    @GetMapping("/{id}/firmantes/{firmanteId}/firma")
+    public ResponseEntity<byte[]> firmaDeFirmante(@PathVariable UUID id, @PathVariable UUID firmanteId) {
+        return ResponseEntity.ok()
+                .contentType(MediaType.IMAGE_PNG)
+                .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
+                .body(documentoAdminService.firmaDeFirmante(id, firmanteId));
+    }
+
     @GetMapping("/{id}/certificado-evidencia")
     public ResponseEntity<byte[]> certificadoEvidencia(@PathVariable UUID id) {
         byte[] pdf = documentoAdminService.certificadoEvidencia(id);

@@ -3598,6 +3598,12 @@ export type DocumentoFirmanteSeguimiento = {
 
   firmadoEn: string | null;
 
+  orden: number;
+
+  firmaImagenDisponible: boolean;
+
+  fotoVerificacionCapturada: boolean;
+
 };
 
 
@@ -3797,6 +3803,20 @@ export function descargarDocumentoFirma(id: string, nombreDocumento: string, con
 }
 
 
+
+// Trae la imagen de la firma de un firmante como URL local (el endpoint exige el token,
+// por eso no se puede usar directo en un <img src>). Quien la use debe liberar la URL con
+// URL.revokeObjectURL al terminar.
+export async function obtenerFirmaFirmante(documentoId: string, firmanteId: string): Promise<string> {
+  const token = obtenerToken();
+  const res = await fetch(`${API_URL}/api/admin/documentos/${documentoId}/firmantes/${firmanteId}/firma`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (!res.ok) {
+    throw new ApiError(await parseErrorMessage(res), res.status);
+  }
+  return URL.createObjectURL(await res.blob());
+}
 
 export function descargarCertificadoEvidencia(id: string, nombreDocumento: string): Promise<void> {
 

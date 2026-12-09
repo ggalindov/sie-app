@@ -164,7 +164,15 @@ class FirmaElectronicaFlujoIntegrationTest {
         assertTrue(campos.signatureCoversWholeDocument(campo));
         assertTrue(campos.verifySignature(campo).verify());
         assertTrue(publicSignatureService.certificadoEvidencia(token, "1.1.1.1", userAgent).length > 0);
-        assertTrue(documentoAdminService.seguimiento(documento) != null);
+        var seguimiento = documentoAdminService.seguimiento(documento);
+        var parte = seguimiento.firmantes().stream().filter(f -> "PARTE".equals(f.tipoFirmante())).findFirst().orElseThrow();
+        // Trazabilidad: la parte ya firmó, su imagen y su foto de verificación quedan visibles.
+        assertTrue(parte.firmaImagenDisponible());
+        assertTrue(parte.fotoVerificacionCapturada());
+        assertTrue(documentoAdminService.firmaDeFirmante(documento, UUID.fromString(parte.id())).length > 0);
+        // Un firmante no se puede pedir por el id de otro documento.
+        assertThrows(sie.siejuridicos.common.exception.RecursoNoEncontradoException.class,
+                () -> documentoAdminService.firmaDeFirmante(UUID.randomUUID(), UUID.fromString(parte.id())));
     }
 
     @Test

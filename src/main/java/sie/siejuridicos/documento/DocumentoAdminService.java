@@ -219,6 +219,21 @@ public class DocumentoAdminService {
         return DocumentoSeguimientoDto.from(documento, firmantes, eventos, cadena);
     }
 
+    // Imagen PNG de la firma manuscrita que dejó un firmante, para que el panel permita
+    // revisar la trazabilidad (quién ya firmó y cómo quedó su firma). Valida que el
+    // firmante pertenezca al documento pedido.
+    @Transactional(readOnly = true)
+    public byte[] firmaDeFirmante(UUID documentoId, UUID firmanteId) {
+        DocumentoFirmante firmante = documentoFirmanteRepository.findById(firmanteId)
+                .filter(f -> f.getDocumento().getId().equals(documentoId))
+                .orElseThrow(() -> new RecursoNoEncontradoException("No se encontró el firmante."));
+        byte[] imagen = firmante.getFirmaImagenPng();
+        if (imagen == null || imagen.length == 0) {
+            throw new RecursoNoEncontradoException("Este firmante todavía no tiene una firma registrada.");
+        }
+        return imagen;
+    }
+
     @Transactional(readOnly = true)
     public byte[] descargar(UUID documentoId, boolean conHojaCierre) {
         DocumentoFirma documento = obtener(documentoId);
