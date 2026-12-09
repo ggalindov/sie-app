@@ -306,7 +306,7 @@ export default function CasosAdminPage() {
         );
         if (resumen.correosFallidos > 0 || resumen.whatsappFallidos > 0) {
           toast.error(
-            `${resumen.correosFallidos} correo(s) y ${resumen.whatsappFallidos} WhatsApp fallaron (incluso tras reintentar) -- quedaron pendientes para el próximo envío, revisa el Registro del sistema para el detalle.`,
+            `${resumen.correosFallidos} correo(s) y ${resumen.whatsappFallidos} WhatsApp fallaron (incluso tras reintentar) -- quedaron pendientes para el próximo envío, se reintentarán en el próximo envío.`,
           );
         }
         if (resumen.pendientesPorLimiteDiario > 0) {
@@ -341,7 +341,7 @@ export default function CasosAdminPage() {
         );
         if (resumen.correosFallidos > 0 || resumen.whatsappFallidos > 0) {
           toast.error(
-            `${resumen.correosFallidos} correo(s) y ${resumen.whatsappFallidos} WhatsApp fallaron -- revisa el Registro del sistema para el detalle.`,
+            `${resumen.correosFallidos} correo(s) y ${resumen.whatsappFallidos} WhatsApp fallaron -- se reintentarán en el próximo envío.`,
           );
         }
         if (resumen.pendientesPorLimiteDiario > 0) {

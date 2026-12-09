@@ -107,12 +107,9 @@ Lista de correos que aceptaron recibir novedades desde el formulario de contacto
 ## Usuarios (solo gerencia)
 Cuentas internas. **Nuevo abogado**: nombre completo, correo y contraseña temporal (mínimo 8 caracteres); el rol queda como Abogado. Desde la lista se activan o desactivan cuentas.
 
-## Registro del sistema (solo gerencia)
-Bitácora de todo lo que el sistema hace solo. Tiene dos pestañas: **Procesos del sistema** (sincronizaciones, recordatorios, seguridad, con o sin errores) y **Correos y WhatsApp enviados** (cada mensaje con su destinatario y si se entregó o no). Sirve para comprobar si a un cliente le llegó algo.
-
 ## Respuestas rápidas a problemas comunes
 - «No veo una opción del menú»: probablemente es solo de gerencia.
-- «El cliente no recibió el enlace de firma»: revisar que su teléfono o correo estén bien en el CRM; en el detalle de la orden, gerencia pulsa Reenviar enlace de firma. Se puede comprobar el envío en Registro del sistema.
+- «El cliente no recibió el enlace de firma»: revisar que su teléfono o correo estén bien en el CRM; en el detalle de la orden, gerencia pulsa Reenviar enlace de firma. El envío queda anotado en la línea de tiempo del documento.
 - «Mi firma sale muy pequeña o muy grande»: Mi perfil → Mi firma → control de Tamaño → Guardar tamaño.
 - «Un caso no se está vigilando»: casi siempre no tiene radicado o el radicado no tiene 23 dígitos; se corrige en Editar caso.
 - «No encuentro el radicado de un cliente»: usar Búsqueda Legal-Tech con su cédula, NIT o nombre.

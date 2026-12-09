@@ -55,9 +55,8 @@ public class CobroAdminController {
     // automáticamente si esto vuelve a pasar, en vez de descubrirlo semanas después.
     @GetMapping("/salud-webhook")
     public ResponseEntity<SaludWebhookWhatsAppResponse> saludWebhook() {
-        var ultima = registroSistemaService.listar(TipoRegistroSistema.RESPUESTA_WEBHOOK_WHATSAPP_COBRO, 0, 1)
-                .stream().findFirst();
-        return ResponseEntity.ok(new SaludWebhookWhatsAppResponse(ultima.map(r -> r.fechaHora()).orElse(null)));
+        var ultima = registroSistemaService.ultimaFechaHora(TipoRegistroSistema.RESPUESTA_WEBHOOK_WHATSAPP_COBRO);
+        return ResponseEntity.ok(new SaludWebhookWhatsAppResponse(ultima.orElse(null)));
     }
 
     // Botón "Actualizar" del panel: trae/actualiza todos los clientes activos desde las dos

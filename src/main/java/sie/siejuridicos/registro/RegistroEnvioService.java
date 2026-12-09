@@ -2,12 +2,9 @@ package sie.siejuridicos.registro;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import sie.siejuridicos.registro.dto.RegistroEnvioResponse;
 
 @Service
 public class RegistroEnvioService {
@@ -47,22 +44,5 @@ public class RegistroEnvioService {
         } catch (Exception ex) {
             log.warn("No se pudo guardar el registro de envío (canal={}, tipo={}): {}", canal, tipo, ex.getMessage());
         }
-    }
-
-    @Transactional(readOnly = true)
-    public Page<RegistroEnvioResponse> listar(CanalEnvio canal, TipoEnvio tipo, int pagina, int tamano) {
-        int tamanoSeguro = Math.min(Math.max(tamano, 1), TAMANO_PAGINA_MAXIMO);
-        PageRequest paginacion = PageRequest.of(Math.max(pagina, 0), tamanoSeguro);
-        Page<RegistroEnvio> resultado;
-        if (canal != null && tipo != null) {
-            resultado = registroEnvioRepository.findByCanalAndTipoOrderByFechaHoraDesc(canal, tipo, paginacion);
-        } else if (canal != null) {
-            resultado = registroEnvioRepository.findByCanalOrderByFechaHoraDesc(canal, paginacion);
-        } else if (tipo != null) {
-            resultado = registroEnvioRepository.findByTipoOrderByFechaHoraDesc(tipo, paginacion);
-        } else {
-            resultado = registroEnvioRepository.findAllByOrderByFechaHoraDesc(paginacion);
-        }
-        return resultado.map(RegistroEnvioResponse::desde);
     }
 }

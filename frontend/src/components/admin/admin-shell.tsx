@@ -21,7 +21,6 @@ import {
   Briefcase,
   CheckSquare,
   CurrencyCircleDollar,
-  ClockCounterClockwise,
   CalendarBlank,
   AddressBook,
   FileText,
@@ -175,7 +174,6 @@ const navGroups: NavGroup[] = [
     items: [
       { href: "/admin/marketing", label: "Marketing", descripcion: "Suscriptores y boletines automáticos enviados.", icon: Megaphone, roles: ["ADMIN_GENERAL"] },
       { href: "/admin/usuarios", label: "Usuarios", descripcion: "Cuentas internas de abogados y administradores.", icon: Users, roles: ["ADMIN_GENERAL"] },
-      { href: "/admin/registro", label: "Registro del sistema", descripcion: "Bitácora de todo lo que el sistema hace solo.", icon: ClockCounterClockwise, roles: ["ADMIN_GENERAL"] },
     ],
   },
 ];

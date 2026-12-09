@@ -108,7 +108,6 @@ public class SecurityConfig {
                         .requestMatchers("/api/admin/testimonios/**").hasRole("ADMIN_GENERAL")
                         .requestMatchers("/api/admin/marketing/**").hasRole("ADMIN_GENERAL")
                         .requestMatchers("/api/admin/boletines/**").hasRole("ADMIN_GENERAL")
-                        .requestMatchers("/api/admin/registro-sistema/**").hasRole("ADMIN_GENERAL")
                         // Cobros Pendientes: pedido explícito del usuario, solo visible/accesible
                         // para el administrador general, ABOGADO pierde el acceso por completo.
                         .requestMatchers("/api/admin/cobros/**").hasRole("ADMIN_GENERAL")

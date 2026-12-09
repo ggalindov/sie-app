@@ -2,12 +2,9 @@ package sie.siejuridicos.registro;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import sie.siejuridicos.registro.dto.RegistroSistemaResponse;
 
 @Service
 public class RegistroSistemaService {
@@ -45,13 +42,11 @@ public class RegistroSistemaService {
         registrar(tipo, descripcion, null, exitoso);
     }
 
+    // Fecha del último registro de un tipo (la usa el panel de cobros para saber si de verdad ha
+    // llegado algo del webhook de WhatsApp). Vacío si nunca hubo uno.
     @Transactional(readOnly = true)
-    public Page<RegistroSistemaResponse> listar(TipoRegistroSistema tipo, int pagina, int tamano) {
-        int tamanoSeguro = Math.min(Math.max(tamano, 1), TAMANO_PAGINA_MAXIMO);
-        PageRequest paginacion = PageRequest.of(Math.max(pagina, 0), tamanoSeguro);
-        Page<RegistroSistema> resultado = tipo != null
-                ? registroSistemaRepository.findByTipoOrderByFechaHoraDesc(tipo, paginacion)
-                : registroSistemaRepository.findAllByOrderByFechaHoraDesc(paginacion);
-        return resultado.map(RegistroSistemaResponse::desde);
+    public java.util.Optional<java.time.LocalDateTime> ultimaFechaHora(TipoRegistroSistema tipo) {
+        return registroSistemaRepository.findByTipoOrderByFechaHoraDesc(tipo, org.springframework.data.domain.PageRequest.of(0, 1))
+                .stream().findFirst().map(RegistroSistema::getFechaHora);
     }
 }
