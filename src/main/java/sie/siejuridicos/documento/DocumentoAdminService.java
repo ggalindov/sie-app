@@ -88,6 +88,7 @@ public class DocumentoAdminService {
         this.entityManager = entityManager;
     }
 
+    @Transactional
     public DocumentoFirmaListadoDto crear(byte[] pdf, String nombre, Long casoId, List<Long> abogadoIds,
                                            List<Long> gerenteIds, List<AsignarParteRequest> partes, Long gerenteId) {
         return crear(pdf, nombre, casoId, abogadoIds, gerenteIds, partes, gerenteId, true);
