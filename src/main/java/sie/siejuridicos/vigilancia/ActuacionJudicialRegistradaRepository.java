@@ -142,8 +142,7 @@ public interface ActuacionJudicialRegistradaRepository extends JpaRepository<Act
             + "ORDER BY a.id DESC")
     List<ActuacionJudicialRegistrada> listarRecientesConCaso(org.springframework.data.domain.Pageable pageable);
 
-    // Para VigilanciaAdminController.controlDiario() (pedido explícito del usuario, 2026-11-04:
-    // réplica del "Control diario procesal" de LUPA) -- todas las actuaciones con fecha de
+    // Todas las actuaciones con fecha de
     // registro dentro del rango, caso + abogado ya cargados para poder filtrar y mostrar sin
     // N+1. Usa fechaRegistro (cuándo el despacho publicó la actuación), el mismo criterio ya
     // establecido en ultimaFechaMovimientoPorCaso/conFechaRegistroDesde de esta misma clase

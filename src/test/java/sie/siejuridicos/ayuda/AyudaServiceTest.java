@@ -58,14 +58,14 @@ class AyudaServiceTest {
         when(uso.costoMesActualMicroUsd()).thenReturn(3_000_000L);
         var servicio = servicio("key", 3_000_000, 40, "no se usa");
         Mockito.clearInvocations(chatClient); // preparar el simulador también cuenta como llamada
-        var r = servicio.responder(1L, pregunta("hola"));
+        var r = servicio.responder(1L, pregunta("¿cómo creo un caso?"));
         assertTrue(r.derivarSoporte());
         verify(chatClient, never()).prompt();
     }
 
     @Test
     void sinLlaveDerivaASoporte() throws Exception {
-        assertTrue(servicio("", 3_000_000, 40, "x").responder(1L, pregunta("hola")).derivarSoporte());
+        assertTrue(servicio("", 3_000_000, 40, "x").responder(1L, pregunta("¿cómo creo un caso?")).derivarSoporte());
     }
 
     @Test
@@ -76,5 +76,31 @@ class AyudaServiceTest {
         assertThrows(LimiteChatbotExcedidoException.class, () -> servicio.responder(7L, pregunta("tres")));
         // Otro usuario no se ve afectado.
         assertFalse(servicio.responder(8L, pregunta("uno")).derivarSoporte());
+    }
+
+    @Test
+    void unSaludoYUnAgradecimientoSeResuelvenSinLlamarAlModelo() throws Exception {
+        var servicio = servicio("key", 3_000_000, 40, "no se usa");
+        Mockito.clearInvocations(chatClient);
+        assertFalse(servicio.responder(1L, pregunta("¡Hola!")).derivarSoporte());
+        assertTrue(servicio.responder(1L, pregunta("Muchas gracias")).respuesta().startsWith("¡Con gusto"));
+        verify(chatClient, never()).prompt();
+    }
+
+    @Test
+    void laMismaPreguntaSueltaSeSirveDesdeMemoriaSinPagarDeNuevo() throws Exception {
+        var servicio = servicio("key", 3_000_000, 40, "1. Entra a Mi perfil.");
+        Mockito.clearInvocations(chatClient);
+        servicio.responder(1L, pregunta("¿Cómo subo mi firma?"));
+        int llamadas = Mockito.mockingDetails(chatClient).getInvocations().size();
+        // Otra persona, con tildes y signos distintos: misma pregunta.
+        var r = servicio.responder(2L, pregunta("como subo mi firma"));
+        assertEquals("1. Entra a Mi perfil.", r.respuesta());
+        assertEquals(llamadas, Mockito.mockingDetails(chatClient).getInvocations().size());
+    }
+
+    @Test
+    void normalizarIgnoraTildesSignosYMayusculas() {
+        assertEquals("como envio un documento", AyudaService.normalizar("¿Cómo envío un documento?"));
     }
 }

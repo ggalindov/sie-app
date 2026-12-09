@@ -28,7 +28,6 @@ import {
   Flag,
   Binoculars,
   FilePdf,
-  ChartPieSlice,
   ShieldCheck,
   CaretDown,
   CaretLeft,
@@ -144,7 +143,6 @@ const navGroups: NavGroup[] = [
       // su "Control diario procesal" -- conteo de admisiones, inadmisiones, audiencias,
       // sentencias y terminaciones por rango de fecha, con alerta de posible inasistencia a
       // audiencia.
-      { href: "/admin/control-diario", label: "Control diario procesal", descripcion: "Admisiones, audiencias y terminaciones por día.", icon: ChartPieSlice, roles: ["ADMIN_GENERAL", "ABOGADO"] },
     ],
   },
   {

@@ -9,7 +9,7 @@ import java.util.List;
 
 public record AyudaRequest(
         @NotBlank(message = "Escribe tu pregunta")
-        @Size(max = 1000, message = "La pregunta no puede superar los 1000 caracteres")
+        @Size(max = 500, message = "La pregunta no puede superar los 500 caracteres")
         String mensaje,
 
         @Valid
