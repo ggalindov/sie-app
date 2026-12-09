@@ -3707,6 +3707,10 @@ export async function crearDocumentoFirma(datos: {
 
   gerenteIds?: number[];
 
+  // Si quien emite firma el documento. Ninguna firma interna es obligatoria.
+
+  emisorFirma?: boolean;
+
   partes: ParteAFirmarInput[];
 
 }): Promise<DocumentoFirmaListado> {
@@ -3724,6 +3728,8 @@ export async function crearDocumentoFirma(datos: {
   datos.abogadoIds.forEach((id) => formData.append("abogadoIds", String(id)));
 
   (datos.gerenteIds ?? []).forEach((id) => formData.append("gerenteIds", String(id)));
+
+  formData.append("emisorFirma", String(datos.emisorFirma ?? true));
 
   formData.append("partesJson", JSON.stringify(datos.partes));
 

@@ -52,12 +52,12 @@ export default function NuevoDocumentoPage() {
   const [casos, setCasos] = useState<CasoAdmin[]>([]);
 
   const [abogados, setAbogados] = useState<UsuarioInterno[]>([]);
-  const [abogadosElegidos, setAbogadosElegidos] = useState<number[]>([]);
+  // Firmas de SIE: ninguna es obligatoria. Gerentes y abogados se eligen en una sola lista.
+  const [internosElegidos, setInternosElegidos] = useState<number[]>([]);
   // Pedido explícito del usuario: "en abogados pon tambien opcional las firmas de los
   // gerentes" -- otros ADMIN_GENERAL activos aparte de quien está emitiendo el documento
   // (ese sigue firmando siempre, automático, ver AdminCard de abajo).
   const [otrosGerentes, setOtrosGerentes] = useState<UsuarioInterno[]>([]);
-  const [gerentesElegidos, setGerentesElegidos] = useState<number[]>([]);
 
   const [busqueda, setBusqueda] = useState("");
   const [resultadosCrm, setResultadosCrm] = useState<ClienteCrm[]>([]);
@@ -65,13 +65,15 @@ export default function NuevoDocumentoPage() {
   const [mostrarNuevoContacto, setMostrarNuevoContacto] = useState(false);
 
   const [enviando, setEnviando] = useState(false);
+  // Quien está emitiendo, si además figura entre los gerentes que pueden firmar.
+  const yo = otrosGerentes.find((g) => g.correo === sesion?.correo);
 
   useEffect(() => {
     listarUsuarios()
       .then((todos) => {
         setAbogados(todos.filter((u) => u.rol === "ABOGADO" && u.activo));
         setOtrosGerentes(todos.filter((u) =>
-          u.rol === "ADMIN_GENERAL" && u.activo && u.correo !== sesion?.correo
+          u.rol === "ADMIN_GENERAL" && u.activo
           && CORREOS_GERENTES_FIRMANTES.includes(u.correo)
         ));
       })
@@ -105,9 +107,6 @@ export default function NuevoDocumentoPage() {
     return () => URL.revokeObjectURL(url);
   }, [archivo]);
 
-  function alternarGerente(id: number) {
-    setGerentesElegidos((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
-  }
 
   useEffect(() => {
     if (busqueda.trim().length < 2) {
@@ -139,8 +138,8 @@ export default function NuevoDocumentoPage() {
     setPartes((prev) => prev.map((p) => (p.cliente.id === clienteId ? { ...p, canal } : p)));
   }
 
-  function alternarAbogado(id: number) {
-    setAbogadosElegidos((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  function alternarInterno(id: number) {
+    setInternosElegidos((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   }
 
   async function onSubmit() {
@@ -152,8 +151,8 @@ export default function NuevoDocumentoPage() {
       toast.error("Ponle un nombre al documento.");
       return;
     }
-    if (partes.length === 0) {
-      toast.error("Asigna al menos una parte que deba firmar.");
+    if (partes.length === 0 && internosElegidos.length === 0) {
+      toast.error("Elige al menos una persona que firme: una parte externa o alguien de SIE.");
       return;
     }
     for (const p of partes) {
@@ -178,8 +177,9 @@ export default function NuevoDocumentoPage() {
         archivo,
         nombre: nombre.trim(),
         casoId: casoId ? Number(casoId) : undefined,
-        abogadoIds: abogadosElegidos,
-        gerenteIds: gerentesElegidos,
+        abogadoIds: abogados.filter((a) => internosElegidos.includes(a.id)).map((a) => a.id),
+        gerenteIds: otrosGerentes.filter((g) => internosElegidos.includes(g.id)).map((g) => g.id),
+        emisorFirma: yo !== undefined && internosElegidos.includes(yo.id),
         partes: cuerpo as ParteAFirmarInput[],
       });
       toast.success("Documento emitido. El motor de firma ya está en marcha.");
@@ -253,54 +253,56 @@ export default function NuevoDocumentoPage() {
         </AdminCard>
 
         <AdminCard accent>
-          <h2 className="font-display text-lg text-ink">2. Abogados y gerentes que deben firmar</h2>
-          <p className="mt-1 text-xs text-ink-soft">
-            Tú (gerencia) quedas siempre como firmante. Elige los abogados que también deban firmar este documento.
+          <h2 className="font-display text-lg text-ink">2. Quién firma por SIE (opcional)</h2>
+          <p className="mt-1 text-xs leading-relaxed text-ink-soft">
+            Nadie es obligatorio: toca los nombres de quienes deban firmar este documento. Puedes elegir un gerente, un
+            abogado, varios, o <strong className="font-semibold text-ink">ninguno</strong> y que firmen solo las partes del
+            paso 3. Solo hace falta que firme al menos una persona en total.
           </p>
-          {abogados.length === 0 ? (
-            <p className="mt-3 text-sm text-ink-soft">No hay abogados activos registrados.</p>
+          {otrosGerentes.length + abogados.length === 0 ? (
+            <p className="mt-3 text-sm text-ink-soft">No hay gerentes ni abogados activos registrados.</p>
           ) : (
-            <div className="mt-3 flex flex-wrap gap-2">
-              {abogados.map((a) => (
-                <button
-                  key={a.id}
-                  type="button"
-                  onClick={() => alternarAbogado(a.id)}
-                  className={`rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors ${
-                    abogadosElegidos.includes(a.id) ? "bg-gold text-ink-fixed" : "bg-ink/5 text-ink-soft hover:bg-ink/10"
-                  }`}
-                >
-                  {a.nombre}
-                </button>
-              ))}
-            </div>
-          )}
-
-          {/* Pedido explícito del usuario: "en abogados pon tambien opcional las firmas de
-              los gerentes" -- otros ADMIN_GENERAL de la firma (hay más de uno real en este
-              sistema), opcional igual que los abogados de arriba. Solo se muestra si de
-              verdad existe otro gerente activo distinto de quien está emitiendo. */}
-          {otrosGerentes.length > 0 && (
-            <div className="mt-5 border-t border-line pt-4">
-              <p className="text-xs text-ink-soft">
-                Otros gerentes que también deban firmar este documento (opcional).
-              </p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {otrosGerentes.map((g) => (
-                  <button
-                    key={g.id}
-                    type="button"
-                    onClick={() => alternarGerente(g.id)}
-                    className={`rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors ${
-                      gerentesElegidos.includes(g.id) ? "bg-gold text-ink-fixed" : "bg-ink/5 text-ink-soft hover:bg-ink/10"
-                    }`}
-                  >
-                    {g.nombre}
-                  </button>
+            <div className="mt-3 space-y-3">
+              {[
+                { titulo: "Gerentes", lista: otrosGerentes },
+                { titulo: "Abogados", lista: abogados },
+              ]
+                .filter((g) => g.lista.length > 0)
+                .map((grupo) => (
+                  <div key={grupo.titulo}>
+                    <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">{grupo.titulo}</p>
+                    <div className="flex flex-wrap gap-2">
+                      {grupo.lista.map((u) => {
+                        const activo = internosElegidos.includes(u.id);
+                        return (
+                          <button
+                            key={u.id}
+                            type="button"
+                            aria-pressed={activo}
+                            onClick={() => alternarInterno(u.id)}
+                            className={`rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors ${
+                              activo ? "bg-gold text-ink-fixed" : "bg-ink/5 text-ink-soft hover:bg-ink/10"
+                            }`}
+                          >
+                            {activo ? "✓ " : ""}
+                            {u.nombre}
+                            {yo?.id === u.id ? " (tú)" : ""}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                 ))}
-              </div>
             </div>
           )}
+          <p className="mt-3 rounded-lg bg-ink/5 px-3 py-2 text-xs text-ink-soft">
+            {internosElegidos.length === 0
+              ? "Firmarán solo las partes externas del paso 3."
+              : `Firmarán por SIE: ${[...otrosGerentes, ...abogados]
+                  .filter((u) => internosElegidos.includes(u.id))
+                  .map((u) => u.nombre)
+                  .join(", ")}${partes.length > 0 ? ", y luego las partes del paso 3" : ""}. Si alguien aún no cargó su firma en «Mi firma», el documento espera hasta que la cargue.`}
+          </p>
         </AdminCard>
 
         <AdminCard accent>

@@ -264,6 +264,25 @@ class FirmaElectronicaFlujoIntegrationTest {
     }
 
     @Test
+    void ningunaFirmaInternaEsObligatoriaPeroDebeHaberAlMenosUnFirmante() throws Exception {
+        // Sin nadie que firme: se rechaza.
+        assertThrows(EntidadInvalidaException.class,
+                () -> documentoAdminService.crear(pdf(), "Vacio", null, null, null, null, gerenteId, false));
+        // Solo firma la parte externa: quien emite no firma y el proceso avanza igual.
+        var cliente = crmService.crearCliente(new CrearClienteCrmRequest(TipoClienteCrm.PERSONA_NATURAL,
+                "Solo Parte", "6060606060", "solo.parte." + UUID.randomUUID() + "@sie.local", "3000000000",
+                null, null, null, null, null));
+        var creado = documentoAdminService.crear(pdf(), "Solo la parte", null, null, null,
+                java.util.List.of(new AsignarParteRequest(cliente.id(), DocumentoFirmante.CANAL_EMAIL)), gerenteId, false);
+        UUID documento = UUID.fromString(creado.id());
+        assertEquals("EN_FIRMA_PARTES", estadoDocumento(documento));
+        assertTrue(documentoAdminService.seguimiento(documento).firmantes().stream()
+                .noneMatch(f -> f.tipoFirmante().startsWith("STAFF")));
+        firmarCompleto(documento, "6060606060");
+        assertEquals("ENCRIPTADO", estadoDocumento(documento));
+    }
+
+    @Test
     void unMotivoDeRechazoLargoNoImpideRechazar() throws Exception {
         UUID documento = emitir("4040404040");
         publicSignatureService.rechazar(TOKENS.get(documento), "no estoy de acuerdo ".repeat(90), "1.1.1.1", "Mobi");

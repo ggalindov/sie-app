@@ -115,8 +115,10 @@ public class DocumentoFirmaService {
                                           List<UsuarioInterno> abogados, List<UsuarioInterno> otrosGerentes,
                                           List<ParteAFirmar> partes) {
         int orden = 0;
-        documentoFirmanteRepository.save(new DocumentoFirmante(documento, DocumentoFirmante.TIPO_STAFF_GERENTE,
-                gerente, null, null, gerente.getNombre(), null, orden++));
+        if (gerente != null) {
+            documentoFirmanteRepository.save(new DocumentoFirmante(documento, DocumentoFirmante.TIPO_STAFF_GERENTE,
+                    gerente, null, null, gerente.getNombre(), null, orden++));
+        }
         for (UsuarioInterno otroGerente : otrosGerentes) {
             documentoFirmanteRepository.save(new DocumentoFirmante(documento, DocumentoFirmante.TIPO_STAFF_GERENTE,
                     otroGerente, null, null, otroGerente.getNombre(), null, orden++));

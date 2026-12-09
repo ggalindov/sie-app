@@ -72,11 +72,12 @@ public class DocumentoAdminController {
                                                            @RequestParam(value = "abogadoIds", required = false) List<Long> abogadoIds,
                                                            @RequestParam(value = "gerenteIds", required = false) List<Long> gerenteIds,
                                                            @RequestParam(value = "partesJson", required = false) String partesJson,
+                                                           @RequestParam(value = "emisorFirma", defaultValue = "true") boolean emisorFirma,
                                                            @AuthenticationPrincipal UsuarioInternoPrincipal principal) {
         List<AsignarParteRequest> partes = leerPartes(partesJson);
         byte[] pdf = leerBytes(archivo);
         DocumentoFirmaListadoDto creado = documentoAdminService.crear(
-                pdf, nombre, casoId, abogadoIds, gerenteIds, partes, principal.getId());
+                pdf, nombre, casoId, abogadoIds, gerenteIds, partes, principal.getId(), emisorFirma);
         return ResponseEntity.ok(creado);
     }
 

@@ -88,9 +88,18 @@ public class DocumentoAdminService {
         this.entityManager = entityManager;
     }
 
-    @Transactional
     public DocumentoFirmaListadoDto crear(byte[] pdf, String nombre, Long casoId, List<Long> abogadoIds,
                                            List<Long> gerenteIds, List<AsignarParteRequest> partes, Long gerenteId) {
+        return crear(pdf, nombre, casoId, abogadoIds, gerenteIds, partes, gerenteId, true);
+    }
+
+    // emisorFirma: si quien emite firma el documento. Ninguna firma interna es obligatoria:
+    // pueden firmar solo las partes, o solo abogados, o cualquier combinación, pero siempre
+    // tiene que haber al menos un firmante.
+    @Transactional
+    public DocumentoFirmaListadoDto crear(byte[] pdf, String nombre, Long casoId, List<Long> abogadoIds,
+                                           List<Long> gerenteIds, List<AsignarParteRequest> partes, Long gerenteId,
+                                           boolean emisorFirma) {
         validarPdf(pdf);
         if (nombre == null || nombre.isBlank()) {
             throw new EntidadInvalidaException("El documento necesita un nombre.");
@@ -172,6 +181,10 @@ public class DocumentoAdminService {
                 })
                 .toList();
 
+        if (!emisorFirma && abogados.isEmpty() && otrosGerentes.isEmpty() && partesAFirmar.isEmpty()) {
+            throw new EntidadInvalidaException("Elige al menos una persona que firme: una parte, un abogado o un gerente.");
+        }
+
         DocumentoFirma documento = new DocumentoFirma(caso, gerente, nombre.trim(), "application/pdf", pdf);
         documento = documentoFirmaRepository.save(documento);
 
@@ -184,7 +197,7 @@ public class DocumentoAdminService {
         documento.setHashContenido(HashUtil.sha256Hex(pdf));
         documento = documentoFirmaRepository.save(documento);
 
-        documentoFirmaService.procesarEmision(documento, gerente, abogados, otrosGerentes, partesAFirmar);
+        documentoFirmaService.procesarEmision(documento, emisorFirma ? gerente : null, abogados, otrosGerentes, partesAFirmar);
 
         return DocumentoFirmaListadoDto.from(documento);
     }
