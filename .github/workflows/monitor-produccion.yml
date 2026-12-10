@@ -1,0 +1,108 @@
+name: Monitor de producción
+
+# Vigilante EXTERNO de siejuridicos.com (caída 2026-12-09: Hostinger detuvo la VM desde el
+# hipervisor a las 21:59 hora Colombia y quedó "Parada" hasta un reinicio manual; nada dentro
+# de la VM puede encenderla de nuevo). Corre fuera del VPS, en los servidores de GitHub:
+#
+# - Cada ~5 minutos revisa /api/salud y la página principal, con reintentos.
+# - Si el sitio no responde y existe el secreto HOSTINGER_API_TOKEN, consulta el estado de la
+#   VM en la API de Hostinger y, SOLO si está "stopped" (o "error"), la enciende. Si la VM
+#   está corriendo pero el sitio no responde, no la toca (de eso se encarga
+#   scripts/vigilante-backend.sh dentro del VPS, y un despliegue en curso no debe provocar
+#   un reinicio).
+# - Si el sitio sigue caído al final, el job falla y GitHub le envía un correo al dueño
+#   del repositorio.
+#
+# Secretos (Settings > Secrets and variables > Actions):
+#   HOSTINGER_API_TOKEN  token de https://hpanel.hostinger.com/profile/api (opcional; sin él
+#                        solo alerta, no enciende la VM)
+#   HOSTINGER_VM_ID      opcional; si falta, se busca la VM por su IP pública
+#
+# Nota: GitHub desactiva los workflows programados tras 60 días sin actividad en el repo;
+# en ese caso hay que reactivarlo desde la pestaña Actions.
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: monitor-produccion
+  cancel-in-progress: false
+
+env:
+  SITIO: https://siejuridicos.com
+  IP_VPS: 2.24.126.28
+  API_HOSTINGER: https://developers.hostinger.com/api/vps/v1
+
+jobs:
+  vigilar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # El "if" de un paso no ve el env del propio paso: se expone aquí si hay token o no.
+      TIENE_TOKEN: ${{ secrets.HOSTINGER_API_TOKEN != '' }}
+    steps:
+      - name: Revisar el sitio
+        id: salud
+        run: |
+          revisar() {
+            curl -fsS -m 20 -o /dev/null "$SITIO/api/salud" && curl -fsS -m 20 -o /dev/null "$SITIO/"
+          }
+          for intento in 1 2 3; do
+            if revisar; then echo "Sitio OK (intento $intento)"; echo "arriba=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+            echo "::warning::Sitio sin respuesta (intento $intento/3)"
+            sleep 30
+          done
+          echo "arriba=false" >> "$GITHUB_OUTPUT"
+
+      - name: Encender la VM si Hostinger la dejó detenida
+        if: steps.salud.outputs.arriba == 'false' && env.TIENE_TOKEN == 'true'
+        env:
+          HOSTINGER_API_TOKEN: ${{ secrets.HOSTINGER_API_TOKEN }}
+          HOSTINGER_VM_ID: ${{ secrets.HOSTINGER_VM_ID }}
+        run: |
+          set -euo pipefail
+          api() { curl -fsS -m 30 -H "Authorization: Bearer $HOSTINGER_API_TOKEN" -H "Content-Type: application/json" "$@"; }
+
+          VM_ID="${HOSTINGER_VM_ID:-}"
+          if [ -z "$VM_ID" ]; then
+            VM_ID=$(api "$API_HOSTINGER/virtual-machines" \
+              | jq -r --arg ip "$IP_VPS" '(if type=="array" then . else .data end)[] | select(tostring | contains($ip)) | .id' | head -n1)
+          fi
+          [ -n "$VM_ID" ] || { echo "::error::No se encontró la VM con IP $IP_VPS en la API de Hostinger"; exit 1; }
+
+          ESTADO=$(api "$API_HOSTINGER/virtual-machines/$VM_ID" | jq -r '.state // .data.state // "desconocido"')
+          echo "Estado de la VM $VM_ID según Hostinger: $ESTADO"
+
+          case "$ESTADO" in
+            stopped|error)
+              echo "::warning::La VM está '$ESTADO': encendiéndola"
+              api -X POST "$API_HOSTINGER/virtual-machines/$VM_ID/start" >/dev/null
+              for _ in $(seq 1 20); do
+                sleep 30
+                ESTADO=$(api "$API_HOSTINGER/virtual-machines/$VM_ID" | jq -r '.state // .data.state // "desconocido"')
+                echo "Estado tras encender: $ESTADO"
+                [ "$ESTADO" = "running" ] && break
+              done
+              # Docker y el stack arrancan solos con la VM (restart: unless-stopped).
+              sleep 90
+              ;;
+            *)
+              echo "::warning::La VM está '$ESTADO': no se toca (solo se actúa sobre 'stopped' o 'error')"
+              ;;
+          esac
+
+      - name: Confirmar estado final
+        if: steps.salud.outputs.arriba == 'false'
+        run: |
+          for _ in 1 2 3 4; do
+            if curl -fsS -m 20 -o /dev/null "$SITIO/api/salud" && curl -fsS -m 20 -o /dev/null "$SITIO/"; then
+              echo "::warning::El sitio estuvo caído y ya responde de nuevo"; exit 0
+            fi
+            sleep 30
+          done
+          echo "::error::siejuridicos.com sigue caído. Revisa hPanel de Hostinger y el servidor."
+          exit 1

@@ -486,3 +486,30 @@ producción.)
 | `.env.prod` | Todas las credenciales y configuración específica de este despliegue (nunca en git) |
 | `secrets/google-sheets-service-account.json` | Llave de solo lectura al Google Sheets de casos, montada como secreto de Compose (nunca en git, ver sección 2.1) |
 | Volumen `sie_juridicos_uploads` | Imágenes de portada de artículos subidas desde el panel, organizadas por mes (ver sección 6) |
+
+## 9. Caídas del VPS y monitor externo
+
+**Incidente 2026-12-09, 21:59 hora Colombia:** el sitio entero dejó de responder (ni ping ni
+SSH). hPanel mostraba la VM como **"Parada"**. Según el journal, el agente de Hostinger
+(`qemu-ga`) corrió un mantenimiento de disco (`fstrim`/`unmap`) a las 21:41, y a las 21:59 la
+VM se detuvo desde el hipervisor, sin apagado ordenado, sin OOM y con CPU/RAM en reposo. No fue
+el código de SIE. Hostinger no vuelve a encender una VM detenida.
+
+Defensas que quedaron, por capas:
+
+1. **Dentro del VPS** (`scripts/endurecer-vps.sh`, idempotente, ya aplicado): swap de 2 GB,
+   `kernel.panic=10` (un kernel colgado se reinicia solo), Docker y SSH habilitados al
+   arranque, journald acotado a 300 MB, y en cron: `vigilante-backend.sh` cada minuto
+   (reinicia backend/frontend si no responden y levanta contenedores caídos, sin interferir
+   con un despliegue en curso), respaldo a las 3:00 y limpieza semanal de imágenes/caché de
+   build de Docker.
+2. **Fuera del VPS** (`.github/workflows/monitor-produccion.yml`): cada ~5 minutos GitHub revisa
+   `/api/salud` y la portada. Si el sitio cae, el job falla y GitHub manda un correo al dueño del
+   repo. Si además existe el secreto `HOSTINGER_API_TOKEN` (créalo en
+   https://hpanel.hostinger.com/profile/api y agrégalo en *Settings > Secrets and variables >
+   Actions*), el monitor consulta la API de Hostinger y **enciende la VM sola** si está
+   `stopped`. Una VM encendida pero con el sitio caído nunca se reinicia desde aquí.
+
+Si vuelve a caer, para diagnosticar: `journalctl --list-boots` (¿hubo reinicio?),
+`journalctl -b -1 -n 100` (¿cómo terminó el arranque anterior?) y
+`journalctl -b -1 | grep qemu-ga` (¿qué ejecutó Hostinger dentro de la VM?).

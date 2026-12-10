@@ -138,9 +138,9 @@ services:
     # OutOfMemoryError: Metaspace en /api/chatbot/mensaje -- el proyecto creció mucho desde esa
     # calibración (cliente de Google Sheets, SDK de Anthropic en Kotlin, WhatsApp Cloud API,
     # cifrado de campos, Registro del Sistema) y esas librerías nuevas empujaron el uso de
-    # Metaspace por encima del techo antiguo. El VPS tiene RAM de sobra (confirmado con
-    # `free -h`: 3.8G totales, 2.3G libres con los 4 contenedores ya corriendo), así que hay
-    # margen real para subir el límite en vez de exprimir la JVM (ver Dockerfile).
+    # Metaspace por encima del techo antiguo. El VPS actual (Hostinger KVM 2) tiene 7.9 GB de
+    # RAM y 2 GB de swap: los mem_limit suman ~3.6 GB y dejan margen de sobra para el sistema
+    # y para los builds, que corren en este mismo VPS (ver Dockerfile).
     mem_limit: ${BACKEND_MEM_LIMIT:-2048m}
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/api/salud"]
@@ -180,7 +180,9 @@ services:
         condition: service_healthy
     networks:
       - sie_red
-    mem_limit: ${FRONTEND_MEM_LIMIT:-256m}
+    # 256m -> 512m: el 2026-12-09 el kernel mato next-server dos veces por OOM del cgroup
+    # mientras sharp/libvips optimizaba imagenes de portada.
+    mem_limit: ${FRONTEND_MEM_LIMIT:-512m}
     healthcheck:
       # 127.0.0.1, no "localhost": la imagen del frontend (Alpine) resuelve
       # "localhost" solo a ::1 (IPv6) en /etc/hosts, y el servidor de Next.js
